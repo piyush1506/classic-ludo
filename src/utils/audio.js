@@ -2,25 +2,23 @@
 class SoundManager {
   constructor() {
     this.ctx = null;
-    this.soundEnabled = true;
-    this.musicEnabled = true;
-    this.vibEnabled = true;
-    this.musicInterval = null;
+    this.soundEnabled = localStorage.getItem('lk_sound') !== 'false';
+    this.vibEnabled = localStorage.getItem('lk_vib') !== 'false';
   }
 
   init() {
-    if (!this.ctx) {
+    if (!this.ctx && typeof window !== 'undefined') {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) this.ctx = new AudioCtx();
     }
     if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume();
+      this.ctx.resume().catch(() => {});
     }
   }
 
   vibrate(ms = 40) {
-    if (this.vibEnabled && navigator.vibrate) {
-      try { navigator.vibrate(ms); } catch (e) {}
+    if (this.vibEnabled && typeof navigator !== 'undefined' && navigator.vibrate) {
+      try { navigator.vibrate(ms); } catch {}
     }
   }
 
@@ -46,7 +44,6 @@ class SoundManager {
     this.init();
     if (!this.ctx) return;
     this.vibrate(60);
-    // Multiple rapid noise clatters
     for (let i = 0; i < 6; i++) {
       setTimeout(() => {
         if (!this.ctx) return;
@@ -74,7 +71,7 @@ class SoundManager {
     osc.type = 'sine';
     osc.frequency.setValueAtTime(520, this.ctx.currentTime);
     osc.frequency.exponentialRampToValueAtTime(400, this.ctx.currentTime + 0.06);
-    gain.gain.setValueAtTime(0.3, this.ctx.currentTime);
+    gain.gain.setValueAtTime(0.28, this.ctx.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.06);
     osc.connect(gain);
     gain.connect(this.ctx.destination);
@@ -87,13 +84,12 @@ class SoundManager {
     this.init();
     if (!this.ctx) return;
     this.vibrate([80, 50, 100]);
-    // Explosion / whoosh sound
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(450, this.ctx.currentTime);
     osc.frequency.exponentialRampToValueAtTime(80, this.ctx.currentTime + 0.28);
-    gain.gain.setValueAtTime(0.4, this.ctx.currentTime);
+    gain.gain.setValueAtTime(0.35, this.ctx.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.28);
     osc.connect(gain);
     gain.connect(this.ctx.destination);
@@ -105,7 +101,7 @@ class SoundManager {
     if (!this.soundEnabled) return;
     this.init();
     if (!this.ctx) return;
-    const notes = [523.25, 659.25, 783.99, 1046.50];
+    const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((freq, idx) => {
       setTimeout(() => {
         if (!this.ctx) return;
@@ -113,7 +109,7 @@ class SoundManager {
         const gain = this.ctx.createGain();
         osc.type = 'sine';
         osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
-        gain.gain.setValueAtTime(0.25, this.ctx.currentTime);
+        gain.gain.setValueAtTime(0.24, this.ctx.currentTime);
         gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.15);
         osc.connect(gain);
         gain.connect(this.ctx.destination);
@@ -128,8 +124,7 @@ class SoundManager {
     this.init();
     if (!this.ctx) return;
     this.vibrate([100, 80, 150, 100, 200]);
-    // Victory fanfare
-    const chords = [523.25, 659.25, 783.99, 1046.50, 1318.51];
+    const chords = [523.25, 659.25, 783.99, 1046.5, 1318.51];
     chords.forEach((freq, i) => {
       setTimeout(() => {
         if (!this.ctx) return;
@@ -137,7 +132,7 @@ class SoundManager {
         const gain = this.ctx.createGain();
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
-        gain.gain.setValueAtTime(0.35, this.ctx.currentTime);
+        gain.gain.setValueAtTime(0.32, this.ctx.currentTime);
         gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.4);
         osc.connect(gain);
         gain.connect(this.ctx.destination);
@@ -147,21 +142,15 @@ class SoundManager {
     });
   }
 
-  toggleSound() {
-    this.soundEnabled = !this.soundEnabled;
-    return this.soundEnabled;
+  setSoundEnabled(val) {
+    this.soundEnabled = !!val;
+    localStorage.setItem('lk_sound', String(this.soundEnabled));
   }
 
-  toggleMusic() {
-    this.musicEnabled = !this.musicEnabled;
-    return this.musicEnabled;
-  }
-
-  toggleVibration() {
-    this.vibEnabled = !this.vibEnabled;
-    return this.vibEnabled;
+  setVibEnabled(val) {
+    this.vibEnabled = !!val;
+    localStorage.setItem('lk_vib', String(this.vibEnabled));
   }
 }
 
-const sounds = new SoundManager();
-window.sounds = sounds;
+export const sounds = new SoundManager();

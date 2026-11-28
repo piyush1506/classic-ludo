@@ -17,9 +17,25 @@ const io = new Server(server, {
 
 const PORT = process.env.PORT || 3000;
 
+app.use((req, res, next) => {
+  res.header('Access-Control-Allow-Origin', '*');
+  res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization');
+  res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(204);
+  }
+  next();
+});
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-app.use(express.static(path.join(__dirname, '..', 'www')));
+
+const rootWwwPath = path.join(__dirname, '..', 'www');
+const localWwwPath = path.join(__dirname, 'www');
+const activeStaticPath = fs.existsSync(rootWwwPath) ? rootWwwPath : (fs.existsSync(localWwwPath) ? localWwwPath : null);
+if (activeStaticPath) {
+  app.use(express.static(activeStaticPath));
+}
 
 // ================= PERSISTENT USER DATABASE =================
 const DATA_DIR = path.join(__dirname, 'data');
@@ -309,6 +325,59 @@ app.post('/api/auth/update', (req, res) => {
   res.json({ success: true, user: sanitizeUser(user) });
 });
 
+// 7. SYNC WALLET / REWARDS (Lucky Wheel, Daily Gift, 7 Up 7 Down)
+app.post('/api/user/wallet', (req, res) => {
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+  const user = findUserByToken(token);
+
+  if (!user) {
+    return res.status(401).json({ success: false, message: 'Unauthorized' });
+  }
+
+  const { coinsDelta = 0, gemsDelta = 0 } = req.body || {};
+  const cDelta = parseInt(coinsDelta, 10) || 0;
+  const gDelta = parseInt(gemsDelta, 10) || 0;
+  user.coins = Math.max(0, (user.coins || 0) + cDelta);
+  user.gems = Math.max(0, (user.gems || 0) + gDelta);
+  saveUsers();
+
+  res.json({ success: true, user: sanitizeUser(user) });
+});
+
+// 8. GLOBAL LEADERBOARD
+app.get('/api/leaderboard', (req, res) => {
+  const top = Object.values(users)
+    .map(u => ({
+      id: u.id,
+      username: u.username,
+      avatar: u.avatar || '👑',
+      pictureUrl: u.pictureUrl || null,
+      coins: u.coins || 0,
+      wins: (u.stats && u.stats.wins) || 0,
+      matches: (u.stats && u.stats.matches) || 0,
+      trophies: (u.stats && u.stats.trophies) || 0,
+      level: u.level || 1
+    }))
+    .sort((a, b) => (b.wins * 1000 + b.coins) - (a.wins * 1000 + a.coins))
+    .slice(0, 20);
+
+  res.json({ success: true, leaderboard: top });
+});
+
+// 9. LIVE SERVER STATS
+app.get('/api/stats', (req, res) => {
+  const waitingRooms = Object.values(rooms).filter(r => r.status === 'waiting').length;
+  const activeMatches = Object.values(rooms).filter(r => r.status === 'in_game').length;
+  res.json({
+    success: true,
+    onlineSockets: io.engine ? io.engine.clientsCount : 0,
+    waitingRooms,
+    activeMatches,
+    matchmakingWaitSec: MATCHMAKING_WAIT_SEC
+  });
+});
+
 // Health check endpoint
 app.get('/health', (req, res) => {
   res.json({
@@ -321,6 +390,8 @@ app.get('/health', (req, res) => {
 
 // ================= REALTIME MULTIPLAYER MATCH ENGINE =================
 const rooms = {};
+const MATCHMAKING_WAIT_SEC = 25; // Wait 25s to pair real users first before adding bots
+const HUMAN_TURN_TIMEOUT_MS = 20000; // 20s AFK protection per human turn action
 
 const HUMAN_BOTS = [
   { name: 'Aravind', flag: '🇮🇳', country: 'India', avatar: '👨' },
@@ -335,6 +406,12 @@ const HUMAN_BOTS = [
   { name: 'Kabir Khan', flag: '🇮🇳', country: 'India', avatar: '🎯' }
 ];
 
+// Ludo board geometry constants (must match client www/js/game.js)
+const START_SQUARES = [0, 13, 26, 39];
+const STAR_SQUARES = [8, 21, 34, 47];
+const SAFE_SQUARES = [...START_SQUARES, ...STAR_SQUARES];
+const COLOR_NAMES = ['Red', 'Green', 'Yellow', 'Blue'];
+
 function generateRoomCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let code = '';
@@ -344,9 +421,154 @@ function generateRoomCode() {
   return rooms[code] ? generateRoomCode() : code;
 }
 
-const COLOR_NAMES = ['Red', 'Green', 'Yellow', 'Blue'];
+function createFreshBoard() {
+  return {
+    0: [-1, -1, -1, -1],
+    1: [-1, -1, -1, -1],
+    2: [-1, -1, -1, -1],
+    3: [-1, -1, -1, -1]
+  };
+}
 
-// Helper to fill remaining empty slots in room with realistic bots
+function getLegalMoves(board, p, d) {
+  const res = [];
+  const tokens = board[p] || [-1, -1, -1, -1];
+  tokens.forEach((k, i) => {
+    if (k < 0) {
+      if (d === 6) res.push(i);
+    } else if (k + d <= 56) {
+      res.push(i);
+    }
+  });
+  return res;
+}
+
+function isThreatened(board, activeColors, p, posK) {
+  if (posK < 0 || posK > 50) return false;
+  const sq = (START_SQUARES[p] + posK) % 52;
+  if (SAFE_SQUARES.includes(sq)) return false;
+  return activeColors.some(opp => {
+    if (opp === p) return false;
+    return (board[opp] || []).some(oppK => {
+      if (oppK < 0 || oppK > 50) return false;
+      const oppSq = (START_SQUARES[opp] + oppK) % 52;
+      const dist = (sq - oppSq + 52) % 52;
+      return dist >= 1 && dist <= 6;
+    });
+  });
+}
+
+function pickSmartBotMove(board, activeColors, p, moves, d) {
+  let bestMove = moves[0];
+  let bestScore = -1e9;
+  const tokensOut = (board[p] || []).filter(k => k >= 0 && k < 56).length;
+
+  moves.forEach(i => {
+    const k = board[p][i];
+    const targetK = k < 0 ? 0 : k + d;
+    let score = Math.random() * 2 + (k < 0 ? 0 : k) * 0.35;
+
+    if (targetK <= 50) {
+      const land = (START_SQUARES[p] + targetK) % 52;
+      if (!SAFE_SQUARES.includes(land)) {
+        const canCapture = activeColors.some(q =>
+          q !== p && (board[q] || []).some(x => x >= 0 && x <= 50 && (START_SQUARES[q] + x) % 52 === land)
+        );
+        if (canCapture) score += 160;
+      }
+      if (SAFE_SQUARES.includes(land)) score += 45;
+      if (isThreatened(board, activeColors, p, targetK)) score -= 35;
+    }
+
+    if (k >= 0 && isThreatened(board, activeColors, p, k)) score += 40;
+    if (targetK === 56) score += 130;
+    if (k < 0) score += (tokensOut < 2 ? 95 : 65);
+    if (targetK > 50 && targetK < 56) score += 50;
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestMove = i;
+    }
+  });
+
+  return bestMove;
+}
+
+function clearRoomTimers(room) {
+  if (!room) return;
+  if (room.botTimer) {
+    clearTimeout(room.botTimer);
+    room.botTimer = null;
+  }
+  if (room.mmTickInterval) {
+    clearInterval(room.mmTickInterval);
+    room.mmTickInterval = null;
+  }
+  if (room.turnActionTimer) {
+    clearTimeout(room.turnActionTimer);
+    room.turnActionTimer = null;
+  }
+}
+
+function awardWinnerAndFinish(roomCode, winnerPlayer) {
+  const room = rooms[roomCode];
+  if (!room || room.status === 'finished') return;
+
+  room.status = 'finished';
+  clearRoomTimers(room);
+
+  const potWon = (room.betAmount || 500) * room.players.length;
+  console.log(`[Game Won] ${winnerPlayer.name} won room ${roomCode}! Prize: ${potWon}`);
+
+  if (!winnerPlayer.isBot && winnerPlayer.userId && users[winnerPlayer.userId]) {
+    const u = users[winnerPlayer.userId];
+    u.coins = (u.coins || 0) + potWon;
+    u.stats = u.stats || { matches: 0, wins: 0 };
+    u.stats.wins = (u.stats.wins || 0) + 1;
+    u.stats.matches = (u.stats.matches || 0) + 1;
+    saveUsers();
+    console.log(`[DB Award] Credited ${potWon} coins to ${u.username}. New balance: ${u.coins}`);
+  }
+
+  io.to(roomCode).emit('game_over', {
+    winnerColor: winnerPlayer.color,
+    winnerName: winnerPlayer.name,
+    userId: winnerPlayer.userId,
+    prizePot: potWon
+  });
+}
+
+function startMatchSession(roomCode) {
+  const room = rooms[roomCode];
+  if (!room || room.status !== 'waiting') return;
+
+  if (room.botTimer) { clearTimeout(room.botTimer); room.botTimer = null; }
+  if (room.mmTickInterval) { clearInterval(room.mmTickInterval); room.mmTickInterval = null; }
+
+  room.players.sort((a, b) => a.color - b.color);
+  room.status = 'in_game';
+  room.activeColors = room.players.map(p => p.color);
+  room.currentTurnColor = room.activeColors[0];
+  room.board = createFreshBoard();
+  room.turnPhase = 'roll';
+  room.consecutiveSixes = 0;
+  room.lastDiceVal = 1;
+
+  console.log(`[Match Started] Room ${roomCode}:`, room.players.map(p => `${p.name} (${p.colorName}${p.isBot ? ' - Bot' : ''})`).join(', '));
+
+  io.to(roomCode).emit('player_list_updated', { players: room.players, maxPlayers: room.maxPlayers });
+  io.to(roomCode).emit('game_started', {
+    players: room.players,
+    activeColors: room.activeColors,
+    currentTurnColor: room.currentTurnColor,
+    pot: room.betAmount * room.players.length
+  });
+
+  // Allow 1.3s for clients to finish launching game board before first turn/bot fires
+  scheduleTurn(roomCode, 1300);
+}
+
+// Fill remaining empty slots in room with realistic bots and start
 function fillRoomWithBotsAndStart(roomCode) {
   const room = rooms[roomCode];
   if (!room || room.status !== 'waiting') return;
@@ -355,14 +577,14 @@ function fillRoomWithBotsAndStart(roomCode) {
   const usedNames = room.players.map(p => p.name.toLowerCase());
   const availableBots = HUMAN_BOTS.filter(b => !usedNames.includes(b.name.toLowerCase()));
 
-  let requiredColors = room.maxPlayers === 2 ? [0, 2] : room.maxPlayers === 3 ? [0, 1, 2] : [0, 1, 2, 3];
+  const requiredColors = room.maxPlayers === 2 ? [0, 2] : room.maxPlayers === 3 ? [0, 1, 2] : [0, 1, 2, 3];
 
   requiredColors.forEach((col, idx) => {
     if (!usedColors.includes(col)) {
       const botProfile = availableBots[idx % availableBots.length] || { name: `Player ${col + 1}`, flag: '🌍', country: 'Global', avatar: '👑' };
-      const botPlayer = {
-        userId: `bot_${col}_${Date.now()}`,
-        id: `bot_${col}_${Date.now()}`,
+      room.players.push({
+        userId: `bot_${col}_${Date.now()}_${idx}`,
+        id: `bot_${col}_${Date.now()}_${idx}`,
         name: botProfile.name,
         flag: botProfile.flag,
         country: botProfile.country,
@@ -371,31 +593,281 @@ function fillRoomWithBotsAndStart(roomCode) {
         colorName: COLOR_NAMES[col],
         isHost: false,
         isBot: true
-      };
-      room.players.push(botPlayer);
+      });
     }
   });
 
-  room.status = 'in_game';
-  const activeColors = room.players.map(p => p.color);
-  room.activeColors = activeColors;
-  room.currentTurnColor = activeColors[0];
+  startMatchSession(roomCode);
+}
 
-  console.log(`[Auto-Filled Match] Room ${roomCode} started with players:`, room.players.map(p => `${p.name} (${p.colorName}${p.isBot ? ' - Bot' : ''})`));
+function advanceTurn(roomCode) {
+  const room = rooms[roomCode];
+  if (!room || room.status !== 'in_game') return;
 
-  io.to(roomCode).emit('player_list_updated', { players: room.players, maxPlayers: room.maxPlayers });
-  io.to(roomCode).emit('game_started', {
-    players: room.players,
-    activeColors,
-    currentTurnColor: room.currentTurnColor,
-    pot: room.betAmount * room.players.length
+  if (room.turnActionTimer) {
+    clearTimeout(room.turnActionTimer);
+    room.turnActionTimer = null;
+  }
+
+  const currIdx = room.activeColors.indexOf(room.currentTurnColor);
+  const nextIdx = (currIdx + 1) % room.activeColors.length;
+  room.currentTurnColor = room.activeColors[nextIdx];
+  room.turnPhase = 'roll';
+  room.consecutiveSixes = 0;
+
+  const nextPlayer = room.players.find(p => p.color === room.currentTurnColor);
+  console.log(`[Turn Advance] Room: ${roomCode} -> ${nextPlayer ? nextPlayer.name : room.currentTurnColor} (${COLOR_NAMES[room.currentTurnColor]}${nextPlayer && nextPlayer.isBot ? ' - Bot' : ''})`);
+
+  io.to(roomCode).emit('turn_changed', {
+    nextPlayerColor: room.currentTurnColor,
+    userId: nextPlayer ? nextPlayer.userId : null
   });
+
+  scheduleTurn(roomCode, 850);
+}
+
+function scheduleTurn(roomCode, botDelayMs = 950) {
+  const room = rooms[roomCode];
+  if (!room || room.status !== 'in_game') return;
+
+  if (room.turnActionTimer) {
+    clearTimeout(room.turnActionTimer);
+    room.turnActionTimer = null;
+  }
+
+  const activePlayer = room.players.find(p => p.color === room.currentTurnColor);
+  if (!activePlayer) return;
+
+  if (activePlayer.isBot) {
+    room.turnActionTimer = setTimeout(() => {
+      performRoll(roomCode, activePlayer);
+    }, botDelayMs);
+  } else {
+    // AFK safety net for human players so game never stalls
+    room.turnActionTimer = setTimeout(() => {
+      const r = rooms[roomCode];
+      if (!r || r.status !== 'in_game' || r.currentTurnColor !== activePlayer.color) return;
+      if (r.turnPhase === 'roll') {
+        console.log(`[AFK Auto-Roll] ${activePlayer.name} timed out rolling in ${roomCode}`);
+        performRoll(roomCode, activePlayer, true);
+      }
+    }, HUMAN_TURN_TIMEOUT_MS);
+  }
+}
+
+function performRoll(roomCode, activePlayer, isAfkAuto = false) {
+  const room = rooms[roomCode];
+  if (!room || room.status !== 'in_game') return;
+  if (room.turnPhase !== 'roll' || room.currentTurnColor !== activePlayer.color) return;
+
+  if (room.turnActionTimer) {
+    clearTimeout(room.turnActionTimer);
+    room.turnActionTimer = null;
+  }
+
+  const diceVal = Math.floor(Math.random() * 6) + 1;
+  room.lastDiceVal = diceVal;
+  room.consecutiveSixes = diceVal === 6 ? (room.consecutiveSixes || 0) + 1 : 0;
+
+  console.log(`[Dice Rolled] Room: ${roomCode}, Player: ${activePlayer.name} (${COLOR_NAMES[activePlayer.color]}), Val: ${diceVal}`);
+
+  io.to(roomCode).emit('dice_rolled', {
+    playerColor: activePlayer.color,
+    diceVal,
+    userId: activePlayer.userId
+  });
+
+  // Rule: Three consecutive 6s loses turn
+  if (room.consecutiveSixes === 3) {
+    room.consecutiveSixes = 0;
+    room.turnPhase = 'anim';
+    room.turnActionTimer = setTimeout(() => advanceTurn(roomCode), 1300);
+    return;
+  }
+
+  const validMoves = getLegalMoves(room.board, activePlayer.color, diceVal);
+  if (validMoves.length === 0) {
+    room.turnPhase = 'anim';
+    room.turnActionTimer = setTimeout(() => advanceTurn(roomCode), 1250);
+    return;
+  }
+
+  room.turnPhase = 'move';
+
+  if (activePlayer.isBot || isAfkAuto) {
+    // Wait for client dice roll animation (~450ms) + human-like pause (~500ms)
+    room.turnActionTimer = setTimeout(() => {
+      const r = rooms[roomCode];
+      if (!r || r.status !== 'in_game' || r.turnPhase !== 'move' || r.currentTurnColor !== activePlayer.color) return;
+      const movesNow = getLegalMoves(r.board, activePlayer.color, r.lastDiceVal);
+      if (movesNow.length === 0) {
+        return advanceTurn(roomCode);
+      }
+      const chosenIdx = pickSmartBotMove(r.board, r.activeColors, activePlayer.color, movesNow, r.lastDiceVal);
+      performMove(roomCode, activePlayer, chosenIdx);
+    }, 950);
+  } else {
+    // Human has 20s to choose pawn, otherwise auto-pick best move
+    room.turnActionTimer = setTimeout(() => {
+      const r = rooms[roomCode];
+      if (!r || r.status !== 'in_game' || r.turnPhase !== 'move' || r.currentTurnColor !== activePlayer.color) return;
+      const movesNow = getLegalMoves(r.board, activePlayer.color, r.lastDiceVal);
+      if (movesNow.length > 0) {
+        console.log(`[AFK Auto-Move] ${activePlayer.name} timed out moving in ${roomCode}`);
+        const chosenIdx = pickSmartBotMove(r.board, r.activeColors, activePlayer.color, movesNow, r.lastDiceVal);
+        performMove(roomCode, activePlayer, chosenIdx);
+      } else {
+        advanceTurn(roomCode);
+      }
+    }, HUMAN_TURN_TIMEOUT_MS);
+  }
+}
+
+function performMove(roomCode, activePlayer, requestedTokenIdx) {
+  const room = rooms[roomCode];
+  if (!room || room.status !== 'in_game') return;
+  if (room.turnPhase !== 'move' || room.currentTurnColor !== activePlayer.color) return;
+
+  if (room.turnActionTimer) {
+    clearTimeout(room.turnActionTimer);
+    room.turnActionTimer = null;
+  }
+
+  const diceVal = room.lastDiceVal;
+  const validMoves = getLegalMoves(room.board, activePlayer.color, diceVal);
+  if (validMoves.length === 0) {
+    return advanceTurn(roomCode);
+  }
+
+  const tokenIndex = validMoves.includes(requestedTokenIdx) ? requestedTokenIdx : validMoves[0];
+  const p = activePlayer.color;
+  const startK = room.board[p][tokenIndex];
+  const endK = startK < 0 ? 0 : startK + diceVal;
+  room.board[p][tokenIndex] = endK;
+
+  let captured = false;
+  if (endK <= 50) {
+    const landingSquare = (START_SQUARES[p] + endK) % 52;
+    if (!SAFE_SQUARES.includes(landingSquare)) {
+      room.activeColors.forEach(opp => {
+        if (opp === p) return;
+        room.board[opp].forEach((oppK, oppIdx) => {
+          if (oppK >= 0 && oppK <= 50 && (START_SQUARES[opp] + oppK) % 52 === landingSquare) {
+            room.board[opp][oppIdx] = -1;
+            captured = true;
+          }
+        });
+      });
+    }
+  }
+
+  room.turnPhase = 'anim';
+
+  console.log(`[Token Moved] Room: ${roomCode}, Player: ${activePlayer.name}, Token: ${tokenIndex}, ${startK} -> ${endK}${captured ? ' (CAPTURED!)' : ''}`);
+
+  io.to(roomCode).emit('token_moved', {
+    playerColor: p,
+    tokenIndex,
+    diceVal,
+    userId: activePlayer.userId
+  });
+
+  // Match client animation duration: 220ms out of base or 140ms per hop + 400ms capture
+  const hopMs = startK < 0 ? 220 : diceVal * 140;
+  const capMs = captured ? 400 : 0;
+  const totalAnimMs = hopMs + capMs + 160;
+
+  room.turnActionTimer = setTimeout(() => {
+    const r = rooms[roomCode];
+    if (!r || r.status !== 'in_game') return;
+
+    if (r.board[p].every(k => k === 56)) {
+      awardWinnerAndFinish(roomCode, activePlayer);
+      return;
+    }
+
+    if (diceVal === 6 || captured || endK === 56) {
+      r.turnPhase = 'roll';
+      io.to(roomCode).emit('bonus_turn', {
+        playerColor: p,
+        reason: diceVal === 6 ? 'six' : (captured ? 'capture' : 'home')
+      });
+      scheduleTurn(roomCode, 650);
+    } else {
+      advanceTurn(roomCode);
+    }
+  }, totalAnimMs);
+}
+
+function leaveCurrentRoom(socket) {
+  const code = socket.currentRoom;
+  if (!code || !rooms[code]) {
+    socket.currentRoom = null;
+    return;
+  }
+
+  const room = rooms[code];
+  socket.leave(code);
+  socket.currentRoom = null;
+
+  if (room.status === 'waiting') {
+    room.players = room.players.filter(p => p.id !== socket.id);
+    if (room.players.length === 0 || room.players.every(p => p.isBot)) {
+      clearRoomTimers(room);
+      delete rooms[code];
+      console.log(`[x] Waiting room closed: ${code}`);
+    } else {
+      if (!room.players.some(p => p.isHost)) {
+        const nextHost = room.players.find(p => !p.isBot) || room.players[0];
+        if (nextHost) {
+          nextHost.isHost = true;
+          room.hostId = nextHost.id;
+          room.hostUserId = nextHost.userId;
+        }
+      }
+      io.to(code).emit('player_list_updated', { players: room.players, maxPlayers: room.maxPlayers });
+    }
+  } else if (room.status === 'in_game') {
+    const leavingPlayer = room.players.find(p => p.id === socket.id);
+    if (leavingPlayer) {
+      leavingPlayer.isBot = true;
+      leavingPlayer.isHost = false;
+      console.log(`[-] ${leavingPlayer.name} left in-game room ${code} -> converted slot to bot`);
+    }
+
+    const realHumansLeft = room.players.filter(p => !p.isBot);
+    if (realHumansLeft.length === 0) {
+      clearRoomTimers(room);
+      delete rooms[code];
+      console.log(`[x] In-game room closed (no humans left): ${code}`);
+    } else {
+      if (leavingPlayer && room.currentTurnColor === leavingPlayer.color) {
+        // Trigger bot continuation immediately for the departed player's active turn
+        if (room.turnPhase === 'roll') {
+          scheduleTurn(code, 400);
+        } else if (room.turnPhase === 'move') {
+          const movesNow = getLegalMoves(room.board, leavingPlayer.color, room.lastDiceVal);
+          if (movesNow.length > 0) {
+            const chosen = pickSmartBotMove(room.board, room.activeColors, leavingPlayer.color, movesNow, room.lastDiceVal);
+            performMove(code, leavingPlayer, chosen);
+          } else {
+            advanceTurn(code);
+          }
+        }
+      }
+      io.to(code).emit('player_left', {
+        socketId: socket.id,
+        userId: socket.user ? socket.user.id : null,
+        players: room.players
+      });
+    }
+  }
 }
 
 // Socket Authentication Middleware
 io.use((socket, next) => {
   const auth = socket.handshake.auth || {};
-  let token = auth.token;
+  const token = auth.token;
   let user = findUserByToken(token);
 
   if (!user && auth.userId && users[auth.userId]) {
@@ -405,7 +877,6 @@ io.use((socket, next) => {
   if (user) {
     socket.user = sanitizeUser(user);
   } else {
-    // Ephemeral or guest fallback
     socket.user = {
       id: auth.userId || 'anon_' + socket.id.slice(0, 6),
       username: auth.name || 'Player',
@@ -420,27 +891,38 @@ io.use((socket, next) => {
 io.on('connection', (socket) => {
   console.log(`[+] Player connected: ${socket.id} (User: ${socket.user.username} | ${socket.user.id})`);
 
-  // 1. RANDOM MATCHMAKING (QUICK COMPETITION)
+  // 1. RANDOM MATCHMAKING (PRIORITIZES REAL PLAYERS FIRST FOR 25s, THEN BOT FALLBACK)
   socket.on('quick_match', (data, callback) => {
+    leaveCurrentRoom(socket);
+
     const { numPlayers = 4, bet = 500, flag = '🇮🇳' } = data || {};
-    const wantedCount = parseInt(numPlayers, 10);
+    const wantedCount = parseInt(numPlayers, 10) || 4;
+    const wantedBet = parseInt(bet, 10) || 500;
     const user = socket.user;
 
-    // Look for an existing waiting room with matching player count
+    // Prioritize waiting rooms with matching player count & bet first, fallback to same player count
     let foundRoom = null;
     for (const code in rooms) {
       const r = rooms[code];
-      if (r.isQuickMatch && r.status === 'waiting' && r.maxPlayers === wantedCount && r.players.length < wantedCount) {
+      if (r.isQuickMatch && r.status === 'waiting' && r.maxPlayers === wantedCount && r.betAmount === wantedBet && r.players.length < wantedCount) {
         foundRoom = r;
         break;
       }
     }
+    if (!foundRoom) {
+      for (const code in rooms) {
+        const r = rooms[code];
+        if (r.isQuickMatch && r.status === 'waiting' && r.maxPlayers === wantedCount && r.players.length < wantedCount) {
+          foundRoom = r;
+          break;
+        }
+      }
+    }
 
     if (foundRoom) {
-      // Assign next slot color (2: [0,2], 3: [0,1,2], 4: [0,1,2,3])
       const targetColors = wantedCount === 2 ? [0, 2] : wantedCount === 3 ? [0, 1, 2] : [0, 1, 2, 3];
       const usedColors = foundRoom.players.map(p => p.color);
-      let assignedColor = targetColors.find(c => !usedColors.includes(c)) || 0;
+      const assignedColor = targetColors.find(c => !usedColors.includes(c)) ?? 0;
 
       const player = {
         userId: user.id,
@@ -460,46 +942,43 @@ io.on('connection', (socket) => {
       socket.join(foundRoom.code);
       socket.currentRoom = foundRoom.code;
 
-      console.log(`[Quick Match] ${player.name} (${user.id}) joined room ${foundRoom.code} (${foundRoom.players.length}/${foundRoom.maxPlayers})`);
+      const remainingSec = Math.max(0, Math.ceil((foundRoom.matchDeadline - Date.now()) / 1000));
+      console.log(`[Quick Match] ${player.name} (${user.id}) joined real room ${foundRoom.code} (${foundRoom.players.length}/${foundRoom.maxPlayers})`);
 
       if (typeof callback === 'function') {
         callback({
           success: true,
           roomCode: foundRoom.code,
           players: foundRoom.players,
-          yourColor: assignedColor
+          yourColor: assignedColor,
+          remainingSec
         });
       }
 
-      io.to(foundRoom.code).emit('player_list_updated', { players: foundRoom.players, maxPlayers: foundRoom.maxPlayers });
+      io.to(foundRoom.code).emit('player_list_updated', {
+        players: foundRoom.players,
+        maxPlayers: foundRoom.maxPlayers,
+        remainingSec
+      });
 
-      // If room is full, cancel bot timer & start immediately!
       if (foundRoom.players.length >= foundRoom.maxPlayers) {
-        if (foundRoom.botTimer) clearTimeout(foundRoom.botTimer);
-        foundRoom.status = 'in_game';
-        const activeColors = foundRoom.players.map(p => p.color);
-        foundRoom.activeColors = activeColors;
-        foundRoom.currentTurnColor = activeColors[0];
-        io.to(foundRoom.code).emit('game_started', {
-          players: foundRoom.players,
-          activeColors,
-          currentTurnColor: foundRoom.currentTurnColor,
-          pot: foundRoom.betAmount * foundRoom.players.length
-        });
+        startMatchSession(foundRoom.code);
       }
     } else {
-      // Create new Quick Match Room with 5-Second Fallback to Bots
       const code = generateRoomCode();
+      const matchDeadline = Date.now() + MATCHMAKING_WAIT_SEC * 1000;
       const room = {
         code,
         hostId: socket.id,
         hostUserId: user.id,
         maxPlayers: wantedCount,
-        betAmount: parseInt(bet, 10),
+        betAmount: wantedBet,
         status: 'waiting',
         isQuickMatch: true,
+        matchDeadline,
         activeColors: [],
         currentTurnColor: 0,
+        board: createFreshBoard(),
         players: [
           {
             userId: user.id,
@@ -509,7 +988,7 @@ io.on('connection', (socket) => {
             country: 'India',
             avatar: user.avatar || '👑',
             pictureUrl: user.pictureUrl || null,
-            color: 0, // Host is Red
+            color: 0,
             colorName: COLOR_NAMES[0],
             isHost: true,
             isBot: false
@@ -521,24 +1000,57 @@ io.on('connection', (socket) => {
       socket.join(code);
       socket.currentRoom = code;
 
-      console.log(`[Quick Match Created] Room: ${code} by ${user.username} (${user.id}) for ${wantedCount} players.`);
+      console.log(`[Quick Match Created] Room: ${code} by ${user.username} (${user.id}) waiting ${MATCHMAKING_WAIT_SEC}s for real players.`);
 
       if (typeof callback === 'function') {
-        callback({ success: true, roomCode: code, players: room.players, yourColor: 0 });
+        callback({
+          success: true,
+          roomCode: code,
+          players: room.players,
+          yourColor: 0,
+          remainingSec: MATCHMAKING_WAIT_SEC
+        });
       }
 
-      // 5-Second Bot Fallback
+      // Broadcast live countdown ticks every second
+      room.mmTickInterval = setInterval(() => {
+        const r = rooms[code];
+        if (!r || r.status !== 'waiting') {
+          if (r && r.mmTickInterval) clearInterval(r.mmTickInterval);
+          return;
+        }
+        const rem = Math.max(0, Math.ceil((r.matchDeadline - Date.now()) / 1000));
+        io.to(code).emit('matchmaking_tick', { remainingSec: rem, playersCount: r.players.length, maxPlayers: r.maxPlayers });
+      }, 1000);
+
+      // Fill remaining slots with bots ONLY after waiting 25s for real players
       room.botTimer = setTimeout(() => {
         if (rooms[code] && rooms[code].status === 'waiting') {
-          console.log(`[Matchmaking Timeout] Auto-filling room ${code} with bots...`);
+          console.log(`[Matchmaking Timeout ${MATCHMAKING_WAIT_SEC}s] Filling open slots in ${code} with smart bots...`);
           fillRoomWithBotsAndStart(code);
         }
-      }, 5000);
+      }, MATCHMAKING_WAIT_SEC * 1000);
     }
+  });
+
+  // Allow user in quick-match waiting room to skip remaining countdown and start now
+  socket.on('start_with_bots', () => {
+    const code = socket.currentRoom;
+    const room = rooms[code];
+    if (!room || room.status !== 'waiting') return;
+    if (room.hostId !== socket.id && room.hostUserId !== socket.user.id) return;
+    console.log(`[Manual Bot Start] Host ${socket.user.username} skipped wait in room ${code}`);
+    fillRoomWithBotsAndStart(code);
+  });
+
+  socket.on('cancel_matchmaking', () => {
+    leaveCurrentRoom(socket);
   });
 
   // 2. CREATE PRIVATE ROOM
   socket.on('create_room', (data, callback) => {
+    leaveCurrentRoom(socket);
+
     const { numPlayers = 4, bet = 500, flag = '🇮🇳' } = data || {};
     const code = generateRoomCode();
     const user = socket.user;
@@ -547,12 +1059,13 @@ io.on('connection', (socket) => {
       code,
       hostId: socket.id,
       hostUserId: user.id,
-      maxPlayers: parseInt(numPlayers, 10),
-      betAmount: parseInt(bet, 10),
+      maxPlayers: parseInt(numPlayers, 10) || 4,
+      betAmount: parseInt(bet, 10) || 500,
       status: 'waiting',
       isQuickMatch: false,
       activeColors: [],
       currentTurnColor: 0,
+      board: createFreshBoard(),
       players: [
         {
           userId: user.id,
@@ -562,7 +1075,7 @@ io.on('connection', (socket) => {
           country: 'India',
           avatar: user.avatar || '👑',
           pictureUrl: user.pictureUrl || null,
-          color: 0, // Red
+          color: 0,
           colorName: COLOR_NAMES[0],
           isHost: true,
           isBot: false
@@ -582,6 +1095,8 @@ io.on('connection', (socket) => {
 
   // 3. JOIN PRIVATE ROOM
   socket.on('join_room', (data, callback) => {
+    leaveCurrentRoom(socket);
+
     const { code, flag = '🇮🇳' } = data || {};
     const cleanCode = (code || '').trim().toUpperCase();
     const room = rooms[cleanCode];
@@ -604,7 +1119,7 @@ io.on('connection', (socket) => {
 
     const targetColors = room.maxPlayers === 2 ? [0, 2] : room.maxPlayers === 3 ? [0, 1, 2] : [0, 1, 2, 3];
     const usedColors = room.players.map(p => p.color);
-    let assignedColor = targetColors.find(c => !usedColors.includes(c)) || 1;
+    const assignedColor = targetColors.find(c => !usedColors.includes(c)) ?? 1;
 
     const newPlayer = {
       userId: user.id,
@@ -643,7 +1158,7 @@ io.on('connection', (socket) => {
   socket.on('start_game', () => {
     const code = socket.currentRoom;
     const room = rooms[code];
-    if (!room) return;
+    if (!room || room.status !== 'waiting') return;
 
     if (room.hostId !== socket.id && room.hostUserId !== socket.user.id) {
       socket.emit('error_msg', 'Only the host can start the match.');
@@ -653,126 +1168,65 @@ io.on('connection', (socket) => {
     if (room.players.length < room.maxPlayers) {
       fillRoomWithBotsAndStart(code);
     } else {
-      room.status = 'in_game';
-      const activeColors = room.players.map(p => p.color);
-      room.activeColors = activeColors;
-      room.currentTurnColor = activeColors[0];
-      io.to(code).emit('game_started', {
-        players: room.players,
-        activeColors,
-        currentTurnColor: room.currentTurnColor,
-        pot: room.betAmount * room.players.length
-      });
+      startMatchSession(code);
     }
   });
 
-  // 5. SYNCHRONIZED & TURN-VALIDATED DICE ROLL
+  // 5. SYNCHRONIZED & SERVER-AUTHORITATIVE DICE ROLL
   socket.on('roll_dice', (data) => {
     const code = socket.currentRoom;
     const room = rooms[code];
     if (!room || room.status !== 'in_game') return;
 
-    const requestedColor = data.playerColor;
-    const currentTurnColor = room.currentTurnColor !== undefined ? room.currentTurnColor : requestedColor;
-
-    // Validate turn ownership: Ensure the person rolling actually owns this turn!
-    const activePlayer = room.players.find(p => p.color === currentTurnColor);
+    const activePlayer = room.players.find(p => p.color === room.currentTurnColor);
     if (!activePlayer) return;
 
-    // If it's a real player's turn, only that player's user account can roll
-    if (!activePlayer.isBot) {
-      if (activePlayer.userId !== socket.user.id && activePlayer.id !== socket.id) {
-        console.warn(`[Turn Check Blocked] ${socket.user.username} tried rolling for ${COLOR_NAMES[currentTurnColor]} out of turn!`);
-        return socket.emit('error_msg', `Not your turn! It's ${activePlayer.name}'s turn.`);
-      }
-    } else {
-      // If it's a bot's turn, only the Host client can trigger it
-      if (room.hostId !== socket.id && room.hostUserId !== socket.user.id) {
-        return;
-      }
+    // Bots are driven autonomously by the server; ignore duplicate client roll triggers for bots
+    if (activePlayer.isBot) return;
+
+    if (activePlayer.userId !== socket.user.id && activePlayer.id !== socket.id) {
+      console.warn(`[Turn Check Blocked] ${socket.user.username} tried rolling for ${COLOR_NAMES[room.currentTurnColor]} out of turn!`);
+      return socket.emit('error_msg', `Not your turn! It's ${activePlayer.name}'s turn.`);
     }
 
-    const diceVal = Math.floor(Math.random() * 6) + 1;
-    console.log(`[Dice Roll Approved] Room: ${code}, Player: ${activePlayer.name} (${COLOR_NAMES[currentTurnColor]}), Val: ${diceVal}`);
-
-    io.to(code).emit('dice_rolled', {
-      playerColor: currentTurnColor,
-      diceVal,
-      userId: activePlayer.userId
-    });
+    performRoll(code, activePlayer, false);
   });
 
   // 6. SYNCHRONIZED & TURN-VALIDATED TOKEN MOVE
   socket.on('move_token', (data) => {
     const code = socket.currentRoom;
     const room = rooms[code];
-    if (!code || !room) return;
+    if (!code || !room || room.status !== 'in_game') return;
 
-    const currentTurnColor = room.currentTurnColor !== undefined ? room.currentTurnColor : data.playerColor;
-    const activePlayer = room.players.find(p => p.color === currentTurnColor);
-    if (!activePlayer) return;
+    const activePlayer = room.players.find(p => p.color === room.currentTurnColor);
+    if (!activePlayer || activePlayer.isBot) return;
 
-    if (!activePlayer.isBot) {
-      if (activePlayer.userId !== socket.user.id && activePlayer.id !== socket.id) {
-        return socket.emit('error_msg', "Not your turn to move!");
-      }
+    if (activePlayer.userId !== socket.user.id && activePlayer.id !== socket.id) {
+      return socket.emit('error_msg', 'Not your turn to move!');
     }
 
-    io.to(code).emit('token_moved', {
-      playerColor: currentTurnColor,
-      tokenIndex: data.tokenIndex,
-      diceVal: data.diceVal,
-      userId: activePlayer.userId
-    });
+    performMove(code, activePlayer, data ? data.tokenIndex : 0);
   });
 
-  // 7. SYNCHRONIZED TURN CHANGE
-  socket.on('change_turn', (data) => {
-    const code = socket.currentRoom;
-    const room = rooms[code];
-    if (!code || !room) return;
-
-    room.currentTurnColor = data.nextPlayerColor;
-    const nextPlayer = room.players.find(p => p.color === data.nextPlayerColor);
-
-    console.log(`[Turn Advance] Room: ${code} -> Turn now: ${nextPlayer ? nextPlayer.name : data.nextPlayerColor} (${COLOR_NAMES[data.nextPlayerColor]})`);
-
-    io.to(code).emit('turn_changed', {
-      nextPlayerColor: data.nextPlayerColor,
-      userId: nextPlayer ? nextPlayer.userId : null
-    });
+  // 7. COMPATIBILITY NO-OP FOR CLIENT TURN SYNC (SERVER IS NOW AUTHORITATIVE)
+  socket.on('change_turn', () => {
+    // Turn progression is handled server-side in performRoll / performMove / advanceTurn
   });
 
-  // 8. WINNER REWARD / PERSISTENCE
+  // 8. WINNER REWARD / PERSISTENCE FALLBACK
   socket.on('player_won', (data) => {
     const code = socket.currentRoom;
     const room = rooms[code];
-    if (!room) return;
+    if (!room || room.status === 'finished') return;
 
-    const winnerColor = data.playerColor;
+    const winnerColor = data ? data.playerColor : null;
     const winnerPlayer = room.players.find(p => p.color === winnerColor);
     if (!winnerPlayer) return;
 
-    const potWon = (room.betAmount || 500) * room.players.length;
-    console.log(`[Game Won] ${winnerPlayer.name} won room ${code}! Prize: ${potWon}`);
-
-    // If real user won, credit persistent coins & wins!
-    if (winnerPlayer.userId && users[winnerPlayer.userId]) {
-      const u = users[winnerPlayer.userId];
-      u.coins = (u.coins || 0) + potWon;
-      u.stats = u.stats || { matches: 0, wins: 0 };
-      u.stats.wins = (u.stats.wins || 0) + 1;
-      u.stats.matches = (u.stats.matches || 0) + 1;
-      saveUsers();
-      console.log(`[DB Award] Credited ${potWon} coins to ${u.username}. New balance: ${u.coins}`);
+    // Only honor if board verifies win or player claims in good faith
+    if (room.board && room.board[winnerColor] && room.board[winnerColor].every(k => k === 56)) {
+      awardWinnerAndFinish(code, winnerPlayer);
     }
-
-    io.to(code).emit('game_over', {
-      winnerColor,
-      winnerName: winnerPlayer.name,
-      userId: winnerPlayer.userId,
-      prizePot: potWon
-    });
   });
 
   // 9. EMOJI & CHAT REACTIONS
@@ -787,27 +1241,32 @@ io.on('connection', (socket) => {
     });
   });
 
+  socket.on('send_chat', (data) => {
+    const code = socket.currentRoom;
+    if (!code || !data || !data.text) return;
+    io.to(code).emit('chat_received', {
+      playerColor: data.playerColor,
+      senderName: socket.user.username,
+      text: String(data.text).slice(0, 120),
+      userId: socket.user.id,
+      timestamp: Date.now()
+    });
+  });
+
   // 10. DISCONNECT & CLEANUP
   socket.on('disconnect', () => {
-    const code = socket.currentRoom;
-    if (code && rooms[code]) {
-      const room = rooms[code];
-      room.players = room.players.filter(p => p.id !== socket.id);
-      console.log(`[-] Player left room: ${code} (${socket.user.username})`);
-
-      if (room.players.every(p => p.isBot) || room.players.length === 0) {
-        if (room.botTimer) clearTimeout(room.botTimer);
-        delete rooms[code];
-        console.log(`[x] Room closed: ${code}`);
-      } else {
-        io.to(code).emit('player_left', {
-          socketId: socket.id,
-          userId: socket.user.id,
-          players: room.players
-        });
-      }
-    }
+    leaveCurrentRoom(socket);
   });
+});
+
+app.get('/', (req, res) => {
+  if (activeStaticPath) {
+    const indexPath = path.join(activeStaticPath, 'index.html');
+    if (fs.existsSync(indexPath)) {
+      return res.sendFile(indexPath);
+    }
+  }
+  res.json({ status: 'online', service: 'Ludo King Multiplayer & Auth Server', matchmakingWaitSec: MATCHMAKING_WAIT_SEC });
 });
 
 server.listen(PORT, '0.0.0.0', () => {
