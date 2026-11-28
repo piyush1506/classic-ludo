@@ -18,5 +18,13 @@ ludo-game.zip
 *.log
 .DS_Store
 Thumbs.db
-server/data/users.json
+# Env & Secrets
+.env
+.env.*
+!.env.example
+server/.env
+server/.env.*
+!server/.env.example
+
+server/data/*.json
 

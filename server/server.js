@@ -6,6 +6,19 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { Server } = require('socket.io');
 
+// Load local .env file if present (never required in production like Render)
+for (const envPath of [path.join(__dirname, '.env'), path.join(__dirname, '..', '.env')]) {
+  if (fs.existsSync(envPath)) {
+    const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
+    for (const line of lines) {
+      const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
+      if (m && !process.env[m[1]]) {
+        process.env[m[1]] = m[2].replace(/^['"]|['"]$/g, '');
+      }
+    }
+  }
+}
+
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
@@ -37,37 +50,16 @@ if (activeStaticPath) {
   app.use(express.static(activeStaticPath));
 }
 
-// ================= PERSISTENT USER DATABASE =================
-const DATA_DIR = path.join(__dirname, 'data');
-const USERS_FILE = path.join(DATA_DIR, 'users.json');
+// ================= PERSISTENT CLOUD DATABASE (POSTGRESQL + LOCAL FALLBACK) =================
+const db = require('./db');
 
-if (!fs.existsSync(DATA_DIR)) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
+function getUsers() {
+  return db.getUsersMap();
 }
 
-let users = {};
-
-function loadUsers() {
-  try {
-    if (fs.existsSync(USERS_FILE)) {
-      const data = fs.readFileSync(USERS_FILE, 'utf8');
-      users = JSON.parse(data);
-    }
-  } catch (err) {
-    console.error('[DB] Error loading users.json:', err);
-    users = {};
-  }
+async function saveUser(user) {
+  return db.upsertUser(user);
 }
-
-function saveUsers() {
-  try {
-    fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), 'utf8');
-  } catch (err) {
-    console.error('[DB] Error saving users.json:', err);
-  }
-}
-
-loadUsers();
 
 // Password & Token Utilities
 function hashPassword(password, salt) {
@@ -80,7 +72,7 @@ function generateToken() {
 
 function findUserByToken(token) {
   if (!token) return null;
-  return Object.values(users).find(u => u.token === token) || null;
+  return Object.values(getUsers()).find(u => u.token === token) || null;
 }
 
 function sanitizeUser(u) {
@@ -92,7 +84,7 @@ function sanitizeUser(u) {
 // ================= AUTHENTICATION REST APIS =================
 
 // 1. REGISTER NEW USER (Manual Account)
-app.post('/api/auth/register', (req, res) => {
+app.post('/api/auth/register', async (req, res) => {
   const { username, email, password, avatar = '👑' } = req.body || {};
   const cleanName = (username || '').trim();
   const cleanEmail = (email || '').trim().toLowerCase();
@@ -105,7 +97,7 @@ app.post('/api/auth/register', (req, res) => {
   }
 
   // Check if username or email already exists
-  const existing = Object.values(users).find(
+  const existing = Object.values(getUsers()).find(
     u => u.username.toLowerCase() === cleanName.toLowerCase() || (cleanEmail && u.email && u.email.toLowerCase() === cleanEmail)
   );
   if (existing) {
@@ -133,8 +125,7 @@ app.post('/api/auth/register', (req, res) => {
     createdAt: new Date().toISOString()
   };
 
-  users[userId] = newUser;
-  saveUsers();
+  await saveUser(newUser);
   console.log(`[Auth] Registered new user: ${cleanName} (${userId})`);
 
   res.json({
@@ -146,7 +137,7 @@ app.post('/api/auth/register', (req, res) => {
 });
 
 // 2. LOGIN (Manual Account)
-app.post('/api/auth/login', (req, res) => {
+app.post('/api/auth/login', async (req, res) => {
   const { identifier, password } = req.body || {};
   const cleanId = (identifier || '').trim().toLowerCase();
 
@@ -154,7 +145,7 @@ app.post('/api/auth/login', (req, res) => {
     return res.status(400).json({ success: false, message: 'Please provide username/email and password.' });
   }
 
-  const user = Object.values(users).find(
+  const user = Object.values(getUsers()).find(
     u => (u.username && u.username.toLowerCase() === cleanId) || (u.email && u.email.toLowerCase() === cleanId)
   );
 
@@ -168,7 +159,7 @@ app.post('/api/auth/login', (req, res) => {
   }
 
   user.token = generateToken();
-  saveUsers();
+  await saveUser(user);
   console.log(`[Auth] User logged in: ${user.username} (${user.id})`);
 
   res.json({
@@ -179,7 +170,7 @@ app.post('/api/auth/login', (req, res) => {
 });
 
 // 3. GOOGLE SIGN-IN (Google Auth & One-Tap)
-app.post('/api/auth/google', (req, res) => {
+app.post('/api/auth/google', async (req, res) => {
   const { credential, userInfo } = req.body || {};
   let email = '';
   let name = '';
@@ -193,7 +184,6 @@ app.post('/api/auth/google', (req, res) => {
     googleId = userInfo.sub || userInfo.id || '';
   } else if (credential) {
     try {
-      // Decode JWT payload (without external libraries)
       const parts = credential.split('.');
       if (parts.length >= 2) {
         const payloadStr = Buffer.from(parts[1], 'base64').toString('utf8');
@@ -213,7 +203,7 @@ app.post('/api/auth/google', (req, res) => {
   }
 
   // Find existing user by googleId or email
-  let user = Object.values(users).find(
+  let user = Object.values(getUsers()).find(
     u => (googleId && u.googleId === googleId) || (email && u.email && u.email.toLowerCase() === email)
   );
 
@@ -223,7 +213,6 @@ app.post('/api/auth/google', (req, res) => {
     user.token = generateToken();
     user.authProvider = 'google';
   } else {
-    // Create new Google-linked user
     const userId = 'usr_g_' + (googleId ? googleId.slice(-6) : crypto.randomUUID().slice(0, 6));
     user = {
       id: userId,
@@ -234,16 +223,15 @@ app.post('/api/auth/google', (req, res) => {
       googleId: googleId || null,
       authProvider: 'google',
       token: generateToken(),
-      coins: 15000, // 5,000 bonus coins for connecting Google
+      coins: 15000,
       gems: 100,
       level: 1,
       stats: { matches: 0, wins: 0, trophies: 150 },
       createdAt: new Date().toISOString()
     };
-    users[userId] = user;
   }
 
-  saveUsers();
+  await saveUser(user);
   console.log(`[Auth] Google login successful: ${user.username} (${user.id})`);
 
   res.json({
@@ -254,12 +242,13 @@ app.post('/api/auth/google', (req, res) => {
 });
 
 // 4. GUEST LOGIN (Persistent Unique Guest Account)
-app.post('/api/auth/guest', (req, res) => {
+app.post('/api/auth/guest', async (req, res) => {
   const { existingGuestId, name, avatar = '👤' } = req.body || {};
+  const allUsers = getUsers();
 
   let user = null;
-  if (existingGuestId && users[existingGuestId]) {
-    user = users[existingGuestId];
+  if (existingGuestId && allUsers[existingGuestId]) {
+    user = allUsers[existingGuestId];
   } else {
     const guestSuffix = Math.floor(1000 + Math.random() * 9000);
     const userId = 'guest_' + crypto.randomUUID().slice(0, 8);
@@ -277,8 +266,7 @@ app.post('/api/auth/guest', (req, res) => {
       stats: { matches: 0, wins: 0, trophies: 50 },
       createdAt: new Date().toISOString()
     };
-    users[userId] = user;
-    saveUsers();
+    await saveUser(user);
     console.log(`[Auth] Created persistent guest account: ${user.username} (${user.id})`);
   }
 
@@ -306,7 +294,7 @@ app.get('/api/auth/me', (req, res) => {
 });
 
 // 6. UPDATE PROFILE (Name, Avatar, Country)
-app.post('/api/auth/update', (req, res) => {
+app.post('/api/auth/update', async (req, res) => {
   const authHeader = req.headers.authorization || '';
   const token = authHeader.replace(/^Bearer\s+/i, '').trim();
   const user = findUserByToken(token);
@@ -321,12 +309,12 @@ app.post('/api/auth/update', (req, res) => {
   if (country) user.country = country;
   if (flag) user.flag = flag;
 
-  saveUsers();
+  await saveUser(user);
   res.json({ success: true, user: sanitizeUser(user) });
 });
 
 // 7. SYNC WALLET / REWARDS (Lucky Wheel, Daily Gift, 7 Up 7 Down)
-app.post('/api/user/wallet', (req, res) => {
+app.post('/api/user/wallet', async (req, res) => {
   const authHeader = req.headers.authorization || '';
   const token = authHeader.replace(/^Bearer\s+/i, '').trim();
   const user = findUserByToken(token);
@@ -340,32 +328,32 @@ app.post('/api/user/wallet', (req, res) => {
   const gDelta = parseInt(gemsDelta, 10) || 0;
   user.coins = Math.max(0, (user.coins || 0) + cDelta);
   user.gems = Math.max(0, (user.gems || 0) + gDelta);
-  saveUsers();
+  await saveUser(user);
 
   res.json({ success: true, user: sanitizeUser(user) });
 });
 
-// 8. GLOBAL LEADERBOARD
-app.get('/api/leaderboard', (req, res) => {
-  const top = Object.values(users)
-    .map(u => ({
-      id: u.id,
-      username: u.username,
-      avatar: u.avatar || '👑',
-      pictureUrl: u.pictureUrl || null,
-      coins: u.coins || 0,
-      wins: (u.stats && u.stats.wins) || 0,
-      matches: (u.stats && u.stats.matches) || 0,
-      trophies: (u.stats && u.stats.trophies) || 0,
-      level: u.level || 1
-    }))
-    .sort((a, b) => (b.wins * 1000 + b.coins) - (a.wins * 1000 + a.coins))
-    .slice(0, 20);
+// 8. USER MATCH HISTORY
+app.get('/api/user/matches', async (req, res) => {
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+  const user = findUserByToken(token);
 
+  if (!user) {
+    return res.status(401).json({ success: false, message: 'Unauthorized' });
+  }
+
+  const history = await db.getMatchHistory(user.id, 15);
+  res.json({ success: true, matches: history });
+});
+
+// 9. GLOBAL LEADERBOARD
+app.get('/api/leaderboard', async (req, res) => {
+  const top = await db.getLeaderboard(20);
   res.json({ success: true, leaderboard: top });
 });
 
-// 9. LIVE SERVER STATS
+// 10. LIVE SERVER STATS
 app.get('/api/stats', (req, res) => {
   const waitingRooms = Object.values(rooms).filter(r => r.status === 'waiting').length;
   const activeMatches = Object.values(rooms).filter(r => r.status === 'in_game').length;
@@ -374,7 +362,8 @@ app.get('/api/stats', (req, res) => {
     onlineSockets: io.engine ? io.engine.clientsCount : 0,
     waitingRooms,
     activeMatches,
-    matchmakingWaitSec: MATCHMAKING_WAIT_SEC
+    matchmakingWaitSec: MATCHMAKING_WAIT_SEC,
+    dbMode: db.isCloudDb() ? 'postgresql' : 'local_json'
   });
 });
 
@@ -382,8 +371,9 @@ app.get('/api/stats', (req, res) => {
 app.get('/health', (req, res) => {
   res.json({
     status: 'online',
+    dbMode: db.isCloudDb() ? 'postgresql' : 'local_json',
     activeRooms: Object.keys(rooms).length,
-    totalRegisteredUsers: Object.keys(users).length,
+    totalRegisteredUsers: Object.keys(getUsers()).length,
     timestamp: new Date().toISOString()
   });
 });
@@ -510,7 +500,7 @@ function clearRoomTimers(room) {
   }
 }
 
-function awardWinnerAndFinish(roomCode, winnerPlayer) {
+async function awardWinnerAndFinish(roomCode, winnerPlayer) {
   const room = rooms[roomCode];
   if (!room || room.status === 'finished') return;
 
@@ -520,15 +510,38 @@ function awardWinnerAndFinish(roomCode, winnerPlayer) {
   const potWon = (room.betAmount || 500) * room.players.length;
   console.log(`[Game Won] ${winnerPlayer.name} won room ${roomCode}! Prize: ${potWon}`);
 
-  if (!winnerPlayer.isBot && winnerPlayer.userId && users[winnerPlayer.userId]) {
-    const u = users[winnerPlayer.userId];
-    u.coins = (u.coins || 0) + potWon;
-    u.stats = u.stats || { matches: 0, wins: 0 };
-    u.stats.wins = (u.stats.wins || 0) + 1;
-    u.stats.matches = (u.stats.matches || 0) + 1;
-    saveUsers();
-    console.log(`[DB Award] Credited ${potWon} coins to ${u.username}. New balance: ${u.coins}`);
+  const allUsers = getUsers();
+  for (const p of room.players) {
+    if (!p.isBot && p.userId && allUsers[p.userId]) {
+      const u = allUsers[p.userId];
+      u.stats = u.stats || { matches: 0, wins: 0, trophies: 50 };
+      u.stats.matches = (u.stats.matches || 0) + 1;
+      if (p.color === winnerPlayer.color) {
+        u.coins = (u.coins || 0) + potWon;
+        u.stats.wins = (u.stats.wins || 0) + 1;
+        u.stats.trophies = (u.stats.trophies || 50) + 25;
+        console.log(`[DB Award] Credited ${potWon} coins to ${u.username}. New balance: ${u.coins}`);
+      }
+      await saveUser(u);
+    }
   }
+
+  await db.recordMatch({
+    roomCode,
+    mode: room.isQuickMatch ? 'quick_match' : 'private_room',
+    playerCount: room.players.length,
+    betAmount: room.betAmount || 500,
+    prizePot: potWon,
+    winnerUserId: winnerPlayer.userId,
+    winnerName: winnerPlayer.name,
+    winnerColor: winnerPlayer.color,
+    players: room.players.map(p => ({
+      userId: p.userId,
+      name: p.name,
+      color: p.color,
+      isBot: !!p.isBot
+    }))
+  });
 
   io.to(roomCode).emit('game_over', {
     winnerColor: winnerPlayer.color,
@@ -870,8 +883,8 @@ io.use((socket, next) => {
   const token = auth.token;
   let user = findUserByToken(token);
 
-  if (!user && auth.userId && users[auth.userId]) {
-    user = users[auth.userId];
+  if (!user && auth.userId && getUsers()[auth.userId]) {
+    user = getUsers()[auth.userId];
   }
 
   if (user) {
@@ -1269,11 +1282,17 @@ app.get('/', (req, res) => {
   res.json({ status: 'online', service: 'Ludo King Multiplayer & Auth Server', matchmakingWaitSec: MATCHMAKING_WAIT_SEC });
 });
 
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`\n=================================================`);
-  console.log(`  👑 LUDO KING MULTIPLAYER + AUTH SERVER (ONLINE)`);
-  console.log(`  🚀 Port: ${PORT}`);
-  console.log(`  🌐 Web Access: http://localhost:${PORT}`);
-  console.log(`  👥 Total Registered Users: ${Object.keys(users).length}`);
-  console.log(`=================================================\n`);
-});
+async function startServer() {
+  const dbInfo = await db.initDatabase();
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`\n=================================================`);
+    console.log(`  👑 LUDO KING MULTIPLAYER + AUTH SERVER (ONLINE)`);
+    console.log(`  🚀 Port: ${PORT}`);
+    console.log(`  🗄️ Database: ${dbInfo.cloud ? 'PostgreSQL (Cloud)' : 'Local JSON Fallback'}`);
+    console.log(`  🌐 Web Access: http://localhost:${PORT}`);
+    console.log(`  👥 Total Registered Users: ${Object.keys(getUsers()).length}`);
+    console.log(`=================================================\n`);
+  });
+}
+
+startServer();
