@@ -6,6 +6,7 @@ export default function LobbyScreen() {
   const {
     user,
     onlineStats,
+    pingMs,
     hasUnreadNotify,
     setHasUnreadNotify,
     setActiveModal,
@@ -195,7 +196,8 @@ export default function LobbyScreen() {
         </div>
         <div>
           <span className="online-live-pill">
-            🟢 {onlineStats.onlineSockets} Online • {onlineStats.activeMatches} Active Matches
+            🟢 {onlineStats.onlineSockets} Online • {onlineStats.activeMatches} Matches
+            {pingMs !== null ? ` • ${pingMs}ms` : ' • Connecting...'}
           </span>
         </div>
       </div>

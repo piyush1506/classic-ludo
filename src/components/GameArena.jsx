@@ -285,14 +285,14 @@ export default function GameArena() {
       boardRef.current = workingBoard.map(arr => [...arr]);
       setBoard(boardRef.current);
       sounds.playStep();
-      await sleep(220);
+      await sleep(150);
     } else {
       for (let s = 0; s < steps; s++) {
         workingBoard[p][tokenIndex] += 1;
         boardRef.current = workingBoard.map(arr => [...arr]);
         setBoard(boardRef.current);
         sounds.playStep();
-        await sleep(140);
+        await sleep(100);
       }
     }
 
@@ -319,7 +319,7 @@ export default function GameArena() {
       setBoard(boardRef.current);
       sounds.playCapture();
       setStatusMsg(`Boom! ${COLOR_NAMES[p]} captured an opponent pawn!`);
-      await sleep(380);
+      await sleep(280);
     }
 
     if (endK === 56) {
@@ -440,9 +440,9 @@ export default function GameArena() {
         setRollingColor(playerColor);
         sounds.playDiceRoll();
 
-        for (let r = 0; r < 5; r++) {
+        for (let r = 0; r < 4; r++) {
           setDiceFaces(prev => ({ ...prev, [playerColor]: 1 + Math.floor(Math.random() * 6) }));
-          await sleep(55);
+          await sleep(38);
         }
 
         diceValRef.current = rolledVal;
@@ -468,9 +468,9 @@ export default function GameArena() {
         syncPhase('move');
         setTimerProgress(100);
 
-        // If it's MY turn and only 1 move, auto-emit immediately for snappy gameplay
+        // If it's MY turn and only 1 move, auto-emit quickly
         if (playerColor === myOnlineColor && moves.length === 1 && socketRef.current) {
-          await sleep(300);
+          await sleep(180);
           if (phaseRef.current === 'move' && turnColorRef.current === myOnlineColor) {
             socketRef.current.emit('move_token', {
               playerColor,

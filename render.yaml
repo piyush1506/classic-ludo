@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: classic-ludo-realtime
+    runtime: node
+    region: singapore
+    plan: starter
+    rootDir: server
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MATCHMAKING_WAIT_SEC
+        value: "25"
+      - key: TURN_TIMEOUT_MS
+        value: "15000"
+      - key: DATABASE_URL
+        sync: false

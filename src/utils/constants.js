@@ -1,5 +1,6 @@
 export const SERVER_URL =
   (typeof window !== 'undefined' && window.LUDO_SERVER_URL) ||
+  (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_SERVER_URL) ||
   'https://classic-ludo.onrender.com';
 
 export const C = ['#e53935', '#2e7d32', '#fbc02d', '#1565c0'];

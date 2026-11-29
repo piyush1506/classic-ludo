@@ -24,6 +24,7 @@ export function AppProvider({ children }) {
 
   const [token, setToken] = useState(() => localStorage.getItem('lk_auth_token') || null);
   const [onlineStats, setOnlineStats] = useState({ onlineSockets: 1, waitingRooms: 0, activeMatches: 0 });
+  const [pingMs, setPingMs] = useState(null);
   const [hasUnreadNotify, setHasUnreadNotify] = useState(true);
 
   // Matchmaking & Online Room State
@@ -165,7 +166,9 @@ export function AppProvider({ children }) {
       }
     }
 
-    initAuth();
+    initAuth().then(() => {
+      if (mounted) ensureSocket();
+    });
     refreshStats();
     const iv = setInterval(refreshStats, 15000);
     return () => {
@@ -176,7 +179,7 @@ export function AppProvider({ children }) {
 
   // Connect or reuse Socket.IO
   const ensureSocket = useCallback(() => {
-    if (socketRef.current && socketRef.current.connected) {
+    if (socketRef.current && (socketRef.current.connected || socketRef.current.active)) {
       return socketRef.current;
     }
 
@@ -188,8 +191,10 @@ export function AppProvider({ children }) {
     const activeToken = localStorage.getItem('lk_auth_token');
     const s = io(SERVER_URL, {
       transports: ['websocket', 'polling'],
-      reconnectionAttempts: 6,
-      timeout: 12000,
+      upgrade: true,
+      rememberUpgrade: true,
+      reconnectionAttempts: 10,
+      timeout: 15000,
       auth: {
         token: activeToken,
         userId: user.id,
@@ -199,11 +204,28 @@ export function AppProvider({ children }) {
       }
     });
 
+    const measurePing = () => {
+      if (!s.connected) return;
+      const t0 = performance.now();
+      s.emit('ping_check', () => {
+        setPingMs(Math.round(performance.now() - t0));
+      });
+    };
+
     s.on('connect', () => {
       console.log('[Socket] Connected:', s.id);
+      measurePing();
     });
 
+    s.on('disconnect', () => {
+      setPingMs(null);
+    });
+
+    const pingIv = setInterval(measurePing, 8000);
+    s.once('disconnect', () => clearInterval(pingIv));
+
     s.on('connect_error', () => {
+      setPingMs(null);
       setMmStatusText('Waking up game server... please wait a moment');
     });
 
@@ -238,7 +260,7 @@ export function AppProvider({ children }) {
           maxSkips: data.maxSkips || 3
         });
         setScreen('game');
-      }, 650);
+      }, 100);
     });
 
     s.on('dice_rolled', (data) => {
@@ -541,7 +563,7 @@ export function AppProvider({ children }) {
       activeModal, setActiveModal,
       toast, showToast,
       user, token, persistLocalUser, updateWallet,
-      onlineStats, refreshStats,
+      onlineStats, pingMs, refreshStats,
       hasUnreadNotify, setHasUnreadNotify,
       roomCode, onlineRoomCode: roomCode, setRoomCode,
       myOnlineColor, setMyOnlineColor,
