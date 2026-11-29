@@ -25,7 +25,68 @@ function MiniDice({ val, isRolling }) {
   );
 }
 
-function PlayerPanel({
+const StaticLudoBoard = React.memo(function StaticLudoBoard() {
+  return (
+    <>
+      {P.map(([r, c], i) => {
+        const sIdx = S.indexOf(i);
+        const isStar = STAR.includes(i);
+        return (
+          <div
+            key={`p-${i}`}
+            className={`c ${sIdx >= 0 ? 'arrow' : ''} ${isStar ? 'star' : ''}`}
+            style={{
+              gridArea: `${r + 1} / ${c + 1}`,
+              background: sIdx >= 0 ? C[sIdx] : undefined
+            }}
+          >
+            {sIdx >= 0 ? ['→', '↓', '←', '↑'][sIdx] : (isStar ? '★' : '')}
+          </div>
+        );
+      })}
+
+      {H.map((path, p) =>
+        path.map(([r, c], idx) => (
+          <div
+            key={`h-${p}-${idx}`}
+            className="c"
+            style={{
+              gridArea: `${r + 1} / ${c + 1}`,
+              background: C[p]
+            }}
+          />
+        ))
+      )}
+
+      {YO.map(([r, c], p) => (
+        <div
+          key={`y-${p}`}
+          className="y"
+          style={{
+            gridArea: `${r + 1} / ${c + 1} / span 6 / span 6`,
+            background: C[p]
+          }}
+        >
+          <i />
+          {SP.map(([a, b], sIdx) => (
+            <b
+              key={sIdx}
+              style={{
+                left: `${(b / 6) * 100}%`,
+                top: `${(a / 6) * 100}%`,
+                background: C[p]
+              }}
+            />
+          ))}
+        </div>
+      ))}
+
+      <div id="ctr" />
+    </>
+  );
+});
+
+const PlayerPanel = React.memo(function PlayerPanel({
   color,
   playerInfo,
   isMirrored,
@@ -34,7 +95,8 @@ function PlayerPanel({
   finishedCount,
   diceFace,
   isRolling,
-  timerProgress,
+  turnSeq,
+  timerRunning,
   skipsCount = 0,
   maxSkips = 3,
   isEliminated = false,
@@ -42,18 +104,18 @@ function PlayerPanel({
   chatText,
   onDiceClick
 }) {
-  const dashOffset = 113 * (1 - timerProgress / 100);
   const livesLeft = Math.max(0, maxSkips - skipsCount);
+  const animActive = isActive && !isEliminated && timerRunning;
   const avatarNode = (
     <div className="p-avatar-wrap">
       <svg className="timer-ring" viewBox="0 0 44 44">
         <circle className="ring-bg" cx="22" cy="22" r="18" />
         <circle
-          className="ring-bar"
+          key={animActive ? `run-${turnSeq}` : 'idle'}
+          className={`ring-bar ${animActive ? 'ring-running' : ''}`}
           cx="22"
           cy="22"
           r="18"
-          style={{ strokeDashoffset: isActive && !isEliminated ? dashOffset : 0 }}
         />
       </svg>
       <div className="p-avatar" style={{ background: C[color], overflow: 'hidden' }}>
@@ -121,7 +183,7 @@ function PlayerPanel({
       </div>
     </div>
   );
-}
+});
 
 export default function GameArena() {
   const {
@@ -161,7 +223,7 @@ export default function GameArena() {
   const [validMoves, setValidMoves] = useState([]);
   const [statusMsg, setStatusMsg] = useState('Match started! Tap your dice to roll.');
   const [soundOn, setSoundOn] = useState(sounds.soundEnabled);
-  const [timerProgress, setTimerProgress] = useState(100);
+  const [turnSeq, setTurnSeq] = useState(0);
   const [reactions, setReactions] = useState({});
   const [chats, setChats] = useState({});
   const [winnerInfo, setWinnerInfo] = useState(null);
@@ -205,7 +267,7 @@ export default function GameArena() {
     setWinnerInfo(null);
     setDiceFaces({ 0: 6, 1: 6, 2: 6, 3: 6 });
     setStatusMsg(`Match Started! ${COLOR_NAMES[startCol]}'s Turn.`);
-    setTimerProgress(100);
+    setTurnSeq(n => n + 1);
   }, [matchConfig, initialColors, syncPhase]);
 
   // Confetti Particle System on Win
@@ -347,7 +409,7 @@ export default function GameArena() {
     validMovesRef.current = [];
     setValidMoves([]);
     consecutiveSixesRef.current = 0;
-    setTimerProgress(100);
+    setTurnSeq(n => n + 1);
     setStatusMsg(`${COLOR_NAMES[nextCol]}'s turn. Roll the dice!`);
   }, [activePlayers, syncPhase]);
 
@@ -371,7 +433,7 @@ export default function GameArena() {
 
     if (dVal === 6 || captured || endK === 56) {
       syncPhase('roll');
-      setTimerProgress(100);
+      setTurnSeq(n => n + 1);
       setStatusMsg(`${COLOR_NAMES[p]} gets a bonus roll!`);
     } else {
       advanceLocalTurn();
@@ -424,7 +486,7 @@ export default function GameArena() {
     validMovesRef.current = moves;
     setValidMoves(moves);
     syncPhase('move');
-    setTimerProgress(100);
+    setTurnSeq(n => n + 1);
 
     if (moves.length === 1) {
       await sleep(320);
@@ -474,7 +536,7 @@ export default function GameArena() {
         validMovesRef.current = moves;
         setValidMoves(moves);
         syncPhase('move');
-        setTimerProgress(100);
+        setTurnSeq(n => n + 1);
 
         // If it's MY turn and only 1 move, auto-emit quickly
         if (playerColor === myOnlineColor && moves.length === 1 && socketRef.current) {
@@ -503,7 +565,7 @@ export default function GameArena() {
         validMovesRef.current = [];
         setValidMoves([]);
         syncPhase('roll');
-        setTimerProgress(100);
+        setTurnSeq(n => n + 1);
         setStatusMsg(`${COLOR_NAMES[playerColor]} gets a bonus roll!`);
       },
 
@@ -514,7 +576,7 @@ export default function GameArena() {
         validMovesRef.current = [];
         setValidMoves([]);
         syncPhase('roll');
-        setTimerProgress(100);
+        setTurnSeq(n => n + 1);
         setStatusMsg(`${COLOR_NAMES[nextPlayerColor]}'s turn. Roll the dice!`);
       },
 
@@ -584,61 +646,49 @@ export default function GameArena() {
     showToast
   ]);
 
-  // Turn countdown timer bar (15s turn; 3 timeouts/skips eliminates player & awards opponent win)
+  // Single 15s timeout for local Pass N Play (online timer is server-authoritative; visual ring runs in CSS)
   useEffect(() => {
-    if (winnerInfo || phase === 'rolling' || phase === 'anim') return;
+    if (isOnline || winnerInfo || phase === 'rolling' || phase === 'anim') return;
 
-    const intervalMs = 200;
-    const stepDec = 1.35; // ~14.8s matching server's 15s timeout
-    const iv = setInterval(() => {
-      setTimerProgress(prev => {
-        const next = prev - stepDec;
-        if (next <= 0) {
-          clearInterval(iv);
-          if (!isOnline) {
-            const timedOutCol = turnColorRef.current;
-            const nextSkips = (skipsRef.current[timedOutCol] || 0) + 1;
-            skipsRef.current = { ...skipsRef.current, [timedOutCol]: nextSkips };
-            setSkipsMap(skipsRef.current);
+    const timeout = setTimeout(() => {
+      const timedOutCol = turnColorRef.current;
+      const nextSkips = (skipsRef.current[timedOutCol] || 0) + 1;
+      skipsRef.current = { ...skipsRef.current, [timedOutCol]: nextSkips };
+      setSkipsMap(skipsRef.current);
 
-            if (nextSkips >= maxSkips) {
-              const cleaned = boardRef.current.map(arr => [...arr]);
-              cleaned[timedOutCol] = [-1, -1, -1, -1];
-              boardRef.current = cleaned;
-              setBoard(cleaned);
-              const remaining = activePlayersRef.current.filter(c => c !== timedOutCol);
-              setEliminatedColors(el => (el.includes(timedOutCol) ? el : [...el, timedOutCol]));
-              activePlayersRef.current = remaining;
-              setActivePlayers(remaining);
-              showToast(`❌ ${COLOR_NAMES[timedOutCol]} eliminated after 3 skips!`);
+      if (nextSkips >= maxSkips) {
+        const cleaned = boardRef.current.map(arr => [...arr]);
+        cleaned[timedOutCol] = [-1, -1, -1, -1];
+        boardRef.current = cleaned;
+        setBoard(cleaned);
+        const remaining = activePlayersRef.current.filter(c => c !== timedOutCol);
+        setEliminatedColors(el => (el.includes(timedOutCol) ? el : [...el, timedOutCol]));
+        activePlayersRef.current = remaining;
+        setActivePlayers(remaining);
+        showToast(`${COLOR_NAMES[timedOutCol]} eliminated after 3 skips!`);
 
-              if (remaining.length <= 1 && remaining[0] !== undefined) {
-                gameOverRef.current = true;
-                sounds.playWin();
-                const pot = matchConfig?.pot || 2000;
-                updateWallet(pot, 0);
-                setWinnerInfo({
-                  winnerColor: remaining[0],
-                  winnerName: playersMap[remaining[0]]?.name || COLOR_NAMES[remaining[0]],
-                  prizePot: pot,
-                  reason: 'opponent_3_skips'
-                });
-              } else {
-                advanceLocalTurn();
-              }
-            } else {
-              showToast(`⚠️ ${COLOR_NAMES[timedOutCol]} skipped turn (${nextSkips}/${maxSkips})`);
-              advanceLocalTurn();
-            }
-          }
-          return 0;
+        if (remaining.length <= 1 && remaining[0] !== undefined) {
+          gameOverRef.current = true;
+          sounds.playWin();
+          const pot = matchConfig?.pot || 2000;
+          updateWallet(pot, 0);
+          setWinnerInfo({
+            winnerColor: remaining[0],
+            winnerName: playersMap[remaining[0]]?.name || COLOR_NAMES[remaining[0]],
+            prizePot: pot,
+            reason: 'opponent_3_skips'
+          });
+        } else {
+          advanceLocalTurn();
         }
-        return next;
-      });
-    }, intervalMs);
+      } else {
+        showToast(`${COLOR_NAMES[timedOutCol]} skipped turn (${nextSkips}/${maxSkips})`);
+        advanceLocalTurn();
+      }
+    }, 15000);
 
-    return () => clearInterval(iv);
-  }, [currentTurnColor, phase, winnerInfo, isOnline, maxSkips, matchConfig, playersMap, updateWallet, advanceLocalTurn, showToast]);
+    return () => clearTimeout(timeout);
+  }, [currentTurnColor, phase, turnSeq, winnerInfo, isOnline, maxSkips, matchConfig, playersMap, updateWallet, advanceLocalTurn, showToast]);
 
   const handleDiceClick = (panelColor) => {
     if (winnerInfo || phaseRef.current !== 'roll') return;
@@ -777,7 +827,8 @@ export default function GameArena() {
               finishedCount={board[0].filter(k => k === 56).length}
               diceFace={diceFaces[0]}
               isRolling={rollingColor === 0}
-              timerProgress={timerProgress}
+              turnSeq={turnSeq}
+              timerRunning={!winnerInfo && (phase === 'roll' || phase === 'move')}
               skipsCount={skipsMap[0] || 0}
               maxSkips={maxSkips}
               isEliminated={eliminatedColors.includes(0)}
@@ -797,7 +848,8 @@ export default function GameArena() {
               finishedCount={board[1].filter(k => k === 56).length}
               diceFace={diceFaces[1]}
               isRolling={rollingColor === 1}
-              timerProgress={timerProgress}
+              turnSeq={turnSeq}
+              timerRunning={!winnerInfo && (phase === 'roll' || phase === 'move')}
               skipsCount={skipsMap[1] || 0}
               maxSkips={maxSkips}
               isEliminated={eliminatedColors.includes(1)}
@@ -811,64 +863,7 @@ export default function GameArena() {
         {/* LUDO BOARD */}
         <div id="board-wrap">
           <div id="board">
-            {/* 52 Track Cells */}
-            {P.map(([r, c], i) => {
-              const sIdx = S.indexOf(i);
-              const isStar = STAR.includes(i);
-              return (
-                <div
-                  key={`p-${i}`}
-                  className={`c ${sIdx >= 0 ? 'arrow' : ''} ${isStar ? 'star' : ''}`}
-                  style={{
-                    gridArea: `${r + 1} / ${c + 1}`,
-                    background: sIdx >= 0 ? C[sIdx] : undefined
-                  }}
-                >
-                  {sIdx >= 0 ? ['→', '↓', '←', '↑'][sIdx] : (isStar ? '★' : '')}
-                </div>
-              );
-            })}
-
-            {/* Colored Home Runways */}
-            {H.map((path, p) =>
-              path.map(([r, c], idx) => (
-                <div
-                  key={`h-${p}-${idx}`}
-                  className="c"
-                  style={{
-                    gridArea: `${r + 1} / ${c + 1}`,
-                    background: C[p]
-                  }}
-                />
-              ))
-            )}
-
-            {/* 4 Corner Home Bases */}
-            {YO.map(([r, c], p) => (
-              <div
-                key={`y-${p}`}
-                className="y"
-                style={{
-                  gridArea: `${r + 1} / ${c + 1} / span 6 / span 6`,
-                  background: C[p]
-                }}
-              >
-                <i />
-                {SP.map(([a, b], sIdx) => (
-                  <b
-                    key={sIdx}
-                    style={{
-                      left: `${(b / 6) * 100}%`,
-                      top: `${(a / 6) * 100}%`,
-                      background: C[p]
-                    }}
-                  />
-                ))}
-              </div>
-            ))}
-
-            {/* Center Finish Area */}
-            <div id="ctr" />
+            <StaticLudoBoard />
 
             {/* 3D Glossy Tokens */}
             {tokenRenderList.map(tok => (
@@ -899,7 +894,8 @@ export default function GameArena() {
               finishedCount={board[3].filter(k => k === 56).length}
               diceFace={diceFaces[3]}
               isRolling={rollingColor === 3}
-              timerProgress={timerProgress}
+              turnSeq={turnSeq}
+              timerRunning={!winnerInfo && (phase === 'roll' || phase === 'move')}
               skipsCount={skipsMap[3] || 0}
               maxSkips={maxSkips}
               isEliminated={eliminatedColors.includes(3)}
@@ -919,7 +915,8 @@ export default function GameArena() {
               finishedCount={board[2].filter(k => k === 56).length}
               diceFace={diceFaces[2]}
               isRolling={rollingColor === 2}
-              timerProgress={timerProgress}
+              turnSeq={turnSeq}
+              timerRunning={!winnerInfo && (phase === 'roll' || phase === 'move')}
               skipsCount={skipsMap[2] || 0}
               maxSkips={maxSkips}
               isEliminated={eliminatedColors.includes(2)}

@@ -1,9 +1,18 @@
-// Ludo King Audio Synthesizer (Zero-dependency Web Audio API)
+// Ludo King Audio Synthesizer (Non-blocking Web Audio API)
 class SoundManager {
   constructor() {
     this.ctx = null;
     this.soundEnabled = localStorage.getItem('lk_sound') !== 'false';
     this.vibEnabled = localStorage.getItem('lk_vib') !== 'false';
+
+    // Pre-warm AudioContext lazily on first user gesture so button clicks never stall
+    if (typeof window !== 'undefined') {
+      const unlock = () => {
+        this.init();
+        window.removeEventListener('pointerdown', unlock, true);
+      };
+      window.addEventListener('pointerdown', unlock, { capture: true, passive: true });
+    }
   }
 
   init() {
@@ -16,7 +25,7 @@ class SoundManager {
     }
   }
 
-  vibrate(ms = 40) {
+  vibrate(ms = 30) {
     if (this.vibEnabled && typeof navigator !== 'undefined' && navigator.vibrate) {
       try { navigator.vibrate(ms); } catch {}
     }
@@ -24,40 +33,43 @@ class SoundManager {
 
   playClick() {
     if (!this.soundEnabled) return;
-    this.init();
-    if (!this.ctx) return;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(600, this.ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(300, this.ctx.currentTime + 0.05);
-    gain.gain.setValueAtTime(0.2, this.ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.05);
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
-    osc.start();
-    osc.stop(this.ctx.currentTime + 0.05);
+    // Defer audio synthesis off the critical tap-response frame
+    setTimeout(() => {
+      this.init();
+      if (!this.ctx || this.ctx.state !== 'running') return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(600, this.ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(300, this.ctx.currentTime + 0.045);
+      gain.gain.setValueAtTime(0.18, this.ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.045);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start();
+      osc.stop(this.ctx.currentTime + 0.045);
+    }, 0);
   }
 
   playDiceRoll() {
     if (!this.soundEnabled) return;
     this.init();
     if (!this.ctx) return;
-    this.vibrate(60);
-    for (let i = 0; i < 6; i++) {
+    this.vibrate(50);
+    for (let i = 0; i < 4; i++) {
       setTimeout(() => {
         if (!this.ctx) return;
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
         osc.type = 'triangle';
-        osc.frequency.setValueAtTime(200 + Math.random() * 300, this.ctx.currentTime);
-        gain.gain.setValueAtTime(0.15, this.ctx.currentTime);
+        osc.frequency.setValueAtTime(220 + Math.random() * 280, this.ctx.currentTime);
+        gain.gain.setValueAtTime(0.14, this.ctx.currentTime);
         gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.04);
         osc.connect(gain);
         gain.connect(this.ctx.destination);
         osc.start();
         osc.stop(this.ctx.currentTime + 0.04);
-      }, i * 65);
+      }, i * 50);
     }
   }
 
@@ -65,36 +77,36 @@ class SoundManager {
     if (!this.soundEnabled) return;
     this.init();
     if (!this.ctx) return;
-    this.vibrate(25);
+    this.vibrate(20);
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(520, this.ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(400, this.ctx.currentTime + 0.06);
-    gain.gain.setValueAtTime(0.28, this.ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.06);
+    osc.frequency.exponentialRampToValueAtTime(400, this.ctx.currentTime + 0.055);
+    gain.gain.setValueAtTime(0.25, this.ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.055);
     osc.connect(gain);
     gain.connect(this.ctx.destination);
     osc.start();
-    osc.stop(this.ctx.currentTime + 0.06);
+    osc.stop(this.ctx.currentTime + 0.055);
   }
 
   playCapture() {
     if (!this.soundEnabled) return;
     this.init();
     if (!this.ctx) return;
-    this.vibrate([80, 50, 100]);
+    this.vibrate([70, 40, 90]);
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(450, this.ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(80, this.ctx.currentTime + 0.28);
-    gain.gain.setValueAtTime(0.35, this.ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.28);
+    osc.frequency.exponentialRampToValueAtTime(80, this.ctx.currentTime + 0.25);
+    gain.gain.setValueAtTime(0.32, this.ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.25);
     osc.connect(gain);
     gain.connect(this.ctx.destination);
     osc.start();
-    osc.stop(this.ctx.currentTime + 0.28);
+    osc.stop(this.ctx.currentTime + 0.25);
   }
 
   playHome() {
@@ -109,13 +121,13 @@ class SoundManager {
         const gain = this.ctx.createGain();
         osc.type = 'sine';
         osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
-        gain.gain.setValueAtTime(0.24, this.ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.15);
+        gain.gain.setValueAtTime(0.22, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.14);
         osc.connect(gain);
         gain.connect(this.ctx.destination);
         osc.start();
-        osc.stop(this.ctx.currentTime + 0.15);
-      }, idx * 80);
+        osc.stop(this.ctx.currentTime + 0.14);
+      }, idx * 70);
     });
   }
 
@@ -123,7 +135,7 @@ class SoundManager {
     if (!this.soundEnabled) return;
     this.init();
     if (!this.ctx) return;
-    this.vibrate([100, 80, 150, 100, 200]);
+    this.vibrate([90, 70, 140]);
     const chords = [523.25, 659.25, 783.99, 1046.5, 1318.51];
     chords.forEach((freq, i) => {
       setTimeout(() => {
@@ -132,13 +144,13 @@ class SoundManager {
         const gain = this.ctx.createGain();
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
-        gain.gain.setValueAtTime(0.32, this.ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.4);
+        gain.gain.setValueAtTime(0.3, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.35);
         osc.connect(gain);
         gain.connect(this.ctx.destination);
         osc.start();
-        osc.stop(this.ctx.currentTime + 0.4);
-      }, i * 110);
+        osc.stop(this.ctx.currentTime + 0.35);
+      }, i * 100);
     });
   }
 

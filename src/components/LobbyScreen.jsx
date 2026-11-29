@@ -211,9 +211,9 @@ export default function LobbyScreen() {
           className="mode-card card-online featured-card"
           id="btn-mode-online"
           onClick={() => {
-            sounds.playClick();
-            ensureSocket();
             setActiveModal('online');
+            sounds.playClick();
+            setTimeout(() => ensureSocket(), 0);
           }}
         >
           <div className="hot-ribbon" style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
