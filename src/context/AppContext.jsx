@@ -332,8 +332,10 @@ export function AppProvider({ children }) {
     setRoomPlayers([{
       userId: user.id,
       name: user.username,
-      avatar: user.avatar || '👑',
-      flag: '🇮🇳',
+      avatar: user.avatar || 'king',
+      pictureUrl: user.pictureUrl || null,
+      flag: user.flag || 'IN',
+      coins: user.coins || 10000,
       color: 0,
       isHost: true,
       isBot: false
@@ -342,7 +344,7 @@ export function AppProvider({ children }) {
     s.emit('quick_match', {
       numPlayers: wantedPlayers,
       bet: betAmount,
-      flag: '🇮🇳'
+      flag: user.flag || 'IN'
     }, (res) => {
       if (res && res.success) {
         setRoomCode(res.roomCode);
@@ -499,12 +501,13 @@ export function AppProvider({ children }) {
     }, null);
   }, [persistLocalUser]);
 
-  const updateProfile = useCallback(async (newName) => {
-    const clean = (newName || '').trim().slice(0, 14);
+  const updateProfile = useCallback(async (newName, newAvatar) => {
+    const clean = (newName || user.username || '').trim().slice(0, 14);
     if (clean.length < 2) return;
     setUser(prev => {
       localStorage.setItem('lk_name', clean);
-      return { ...prev, username: clean };
+      if (newAvatar) localStorage.setItem('lk_avatar', newAvatar);
+      return { ...prev, username: clean, avatar: newAvatar || prev.avatar };
     });
     const activeToken = localStorage.getItem('lk_auth_token');
     if (activeToken) {
@@ -515,7 +518,7 @@ export function AppProvider({ children }) {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${activeToken}`
           },
-          body: JSON.stringify({ name: clean })
+          body: JSON.stringify({ name: clean, avatar: newAvatar || user.avatar })
         });
         const data = await res.json();
         if (data.success && data.user) persistLocalUser(data.user, activeToken);
@@ -523,7 +526,7 @@ export function AppProvider({ children }) {
         // Already updated locally
       }
     }
-  }, [persistLocalUser]);
+  }, [persistLocalUser, user.username, user.avatar]);
 
   const startLocalPassAndPlay = useCallback((wantedPlayers, betAmount) => {
     const colors = wantedPlayers === 2 ? [0, 2] : wantedPlayers === 3 ? [0, 1, 2] : [0, 1, 2, 3];
@@ -533,14 +536,16 @@ export function AppProvider({ children }) {
       players: colors.map(c => ({
         color: c,
         name: `${['Red', 'Green', 'Yellow', 'Blue'][c]} Player`,
-        flag: '🌍',
+        flag: 'IN',
         country: 'Local',
-        avatar: ['👑', '🌿', '🌟', '💎'][c],
+        avatar: ['king', 'emerald', 'queen', 'ninja'][c],
+        coins: betAmount * 10,
         isBot: false
       })),
       activeColors: colors,
       currentTurnColor: colors[0],
-      pot: betAmount * wantedPlayers
+      pot: betAmount * wantedPlayers,
+      maxSkips: 3
     });
     setScreen('game');
   }, []);

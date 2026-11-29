@@ -5,16 +5,16 @@ const SAFE_SQUARES = [...START_SQUARES, ...STAR_SQUARES];
 const COLOR_NAMES = ['Red', 'Green', 'Yellow', 'Blue'];
 
 const HUMAN_BOTS = [
-  { name: 'Aravind', flag: '🇮🇳', country: 'India', avatar: '👨' },
-  { name: 'Surya Reddy', flag: '🇮🇳', country: 'India', avatar: '🌻' },
-  { name: 'Queen B', flag: '🇺🇸', country: 'USA', avatar: '👩' },
-  { name: 'Rohan J.', flag: '🇮🇳', country: 'India', avatar: '👑' },
-  { name: 'Alex M.', flag: '🇬🇧', country: 'UK', avatar: '⚡' },
-  { name: 'David K.', flag: '🇦🇺', country: 'Australia', avatar: '🦁' },
-  { name: 'Priya S.', flag: '🇮🇳', country: 'India', avatar: '🌸' },
-  { name: 'Vikram S.', flag: '🇮🇳', country: 'India', avatar: '🐯' },
-  { name: 'Sophia L.', flag: '🇨🇦', country: 'Canada', avatar: '💎' },
-  { name: 'Kabir Khan', flag: '🇮🇳', country: 'India', avatar: '🎯' }
+  { name: 'Aravind', flag: 'IN', country: 'India', avatar: 'crimson', coins: 17450 },
+  { name: 'Surya Reddy', flag: 'IN', country: 'India', avatar: 'emerald', coins: 19180 },
+  { name: 'Queen B', flag: 'US', country: 'USA', avatar: 'queen', coins: 60470 },
+  { name: 'Rohan J.', flag: 'IN', country: 'India', avatar: 'king', coins: 14890 },
+  { name: 'Alex M.', flag: 'GB', country: 'UK', avatar: 'ninja', coins: 28340 },
+  { name: 'David K.', flag: 'AU', country: 'Australia', avatar: 'tiger', coins: 34200 },
+  { name: 'Priya S.', flag: 'IN', country: 'India', avatar: 'queen', coins: 22150 },
+  { name: 'Vikram S.', flag: 'IN', country: 'India', avatar: 'tiger', coins: 41600 },
+  { name: 'Sophia L.', flag: 'CA', country: 'Canada', avatar: 'gem', coins: 31900 },
+  { name: 'Kabir Khan', flag: 'IN', country: 'India', avatar: 'gold', coins: 26750 }
 ];
 
 function createFreshBoard() {
@@ -320,7 +320,7 @@ class RoomManager {
 
     requiredColors.forEach((col, idx) => {
       if (!usedColors.includes(col)) {
-        const botProfile = availableBots[idx % availableBots.length] || { name: `Player ${col + 1}`, flag: '🌍', country: 'Global', avatar: '👑' };
+        const botProfile = availableBots[idx % availableBots.length] || { name: `Player ${col + 1}`, flag: 'IN', country: 'India', avatar: 'king', coins: 15000 };
         room.players.push({
           userId: `bot_${col}_${Date.now()}_${idx}`,
           id: `bot_${col}_${Date.now()}_${idx}`,
@@ -328,6 +328,7 @@ class RoomManager {
           flag: botProfile.flag,
           country: botProfile.country,
           avatar: botProfile.avatar,
+          coins: botProfile.coins || 15000,
           color: col,
           colorName: COLOR_NAMES[col],
           isHost: false,
@@ -605,10 +606,11 @@ class RoomManager {
         userId: user.id,
         id: socket.id,
         name: (user.username || 'Player').slice(0, 14),
-        flag: flag || user.flag || '🇮🇳',
-        country: 'India',
-        avatar: user.avatar || '👑',
+        flag: flag || user.flag || 'IN',
+        country: user.country || 'India',
+        avatar: user.avatar || 'king',
         pictureUrl: user.pictureUrl || null,
+        coins: Number(user.coins ?? 10000),
         color: assignedColor,
         colorName: COLOR_NAMES[assignedColor],
         isHost: false,
@@ -662,10 +664,11 @@ class RoomManager {
           userId: user.id,
           id: socket.id,
           name: (user.username || 'Player').slice(0, 14),
-          flag: flag || user.flag || '🇮🇳',
-          country: 'India',
-          avatar: user.avatar || '👑',
+          flag: flag || user.flag || 'IN',
+          country: user.country || 'India',
+          avatar: user.avatar || 'king',
           pictureUrl: user.pictureUrl || null,
+          coins: Number(user.coins ?? 10000),
           color: 0,
           colorName: COLOR_NAMES[0],
           isHost: true,
@@ -731,10 +734,11 @@ class RoomManager {
           userId: user.id,
           id: socket.id,
           name: (user.username || 'Host').slice(0, 14),
-          flag: flag || user.flag || '🇮🇳',
-          country: 'India',
-          avatar: user.avatar || '👑',
+          flag: flag || user.flag || 'IN',
+          country: user.country || 'India',
+          avatar: user.avatar || 'king',
           pictureUrl: user.pictureUrl || null,
+          coins: Number(user.coins ?? 10000),
           color: 0,
           colorName: COLOR_NAMES[0],
           isHost: true,
@@ -781,10 +785,11 @@ class RoomManager {
       userId: user.id,
       id: socket.id,
       name: (user.username || 'Guest').slice(0, 14),
-      flag: flag || user.flag || '🇮🇳',
-      country: 'India',
-      avatar: user.avatar || '💙',
+      flag: flag || user.flag || 'IN',
+      country: user.country || 'India',
+      avatar: user.avatar || 'ninja',
       pictureUrl: user.pictureUrl || null,
+      coins: Number(user.coins ?? 10000),
       color: assignedColor,
       colorName: COLOR_NAMES[assignedColor],
       isHost: false,

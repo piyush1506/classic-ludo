@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { X, Trophy, Disc, Dices, Settings, BookOpen, Bell, Play, Globe, Zap, Shield } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { SERVER_URL, WHEEL_ITEMS } from '../utils/constants';
 import { sounds } from '../utils/audio';
+import { AVATAR_LIST, AvatarPortrait, CoinSvg, resolveAvatarId } from '../utils/avatars';
 
 function PassPlayModal() {
   const { activeModal, setActiveModal, startLocalPassAndPlay } = useApp();
@@ -13,7 +15,7 @@ function PassPlayModal() {
   return (
     <div id="modal-mode" className="modal-overlay active">
       <div className="modal-card royal-modal-card">
-        <button className="modal-close-x" onClick={() => { sounds.playClick(); setActiveModal(null); }}>✕</button>
+        <button className="modal-close-x" onClick={() => { sounds.playClick(); setActiveModal(null); }}><X size={15} /></button>
         <h2 className="modal-title">PASS N PLAY</h2>
         <p className="modal-subtitle">2 to 4 Players on the Same Device</p>
 
@@ -43,7 +45,7 @@ function PassPlayModal() {
                   className={`bet-chip checkable-pill ${bet === amt ? 'active' : ''}`}
                   onClick={() => { sounds.playClick(); setBet(amt); }}
                 >
-                  🪙 {amt.toLocaleString()}
+                  <CoinSvg size={13} /> {amt.toLocaleString()}
                   <span className="check-badge">✓</span>
                 </button>
               ))}
@@ -58,11 +60,11 @@ function PassPlayModal() {
             startLocalPassAndPlay(players, bet);
           }}
         >
-          <span className="cta-play-circle">▶</span> START MATCH
+          <span className="cta-play-circle"><Play size={11} fill="#ffd54f" color="#ffd54f" /></span> START MATCH
         </button>
 
         <button className="btn-close-pill" onClick={() => { sounds.playClick(); setActiveModal(null); }}>
-          ✕ Cancel
+          Cancel
         </button>
       </div>
     </div>
@@ -150,7 +152,7 @@ function LuckyWheelModal() {
 
         sounds.playWin();
         updateWallet(prize.coins, prize.gems);
-        showToast(`🎉 Lucky Spin Won: ${prize.label}!`);
+        showToast(`Lucky Spin Won: ${prize.label}!`);
       }
     };
     requestAnimationFrame(animate);
@@ -159,7 +161,9 @@ function LuckyWheelModal() {
   return (
     <div id="modal-spin" className="modal-overlay active">
       <div className="modal-card spin-card">
-        <h2 className="modal-title">LUCKY WHEEL 🎡</h2>
+        <h2 className="modal-title" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+          <Disc size={22} color="#ffd700" /> LUCKY WHEEL
+        </h2>
         <p className="modal-subtitle">Spin to Win Bonus Coins & Gems!</p>
 
         <div className="wheel-outer">
@@ -180,7 +184,7 @@ function LuckyWheelModal() {
 
 function SevenUpModal() {
   const { activeModal, setActiveModal, user, updateWallet, showToast } = useApp();
-  const [target, setTarget] = useState('seven'); // down | seven | up
+  const [target, setTarget] = useState('seven');
   const [betAmt, setBetAmt] = useState(100);
   const [rolling, setRolling] = useState(false);
   const [d1, setD1] = useState(3);
@@ -233,7 +237,7 @@ function SevenUpModal() {
         if (won) {
           sounds.playWin();
           updateWallet(winAmt, 0);
-          setResultMsg({ text: `🎉 Won +${winAmt.toLocaleString()} Coins! (Total ${sum})`, color: '#4caf50' });
+          setResultMsg({ text: `Won +${winAmt.toLocaleString()} Coins! (Total ${sum})`, color: '#4caf50' });
         } else {
           setResultMsg({ text: `Try Again! Sum was ${sum}`, color: '#ff5252' });
         }
@@ -245,7 +249,9 @@ function SevenUpModal() {
   return (
     <div id="modal-seven" className="modal-overlay active">
       <div className="modal-card seven-card">
-        <h2 className="modal-title">7 UP 7 DOWN 🎲</h2>
+        <h2 className="modal-title" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+          <Dices size={22} color="#ffd700" /> 7 UP 7 DOWN
+        </h2>
         <p className="modal-subtitle">Predict the Dice Sum to Win Big!</p>
 
         <div className="seven-dice-stage">
@@ -320,8 +326,10 @@ function LeaderboardModal() {
   return (
     <div className="modal-overlay active">
       <div className="modal-card royal-modal-card">
-        <button className="modal-close-x" onClick={() => { sounds.playClick(); setActiveModal(null); }}>✕</button>
-        <h2 className="modal-title">🏆 LEADERBOARD</h2>
+        <button className="modal-close-x" onClick={() => { sounds.playClick(); setActiveModal(null); }}><X size={15} /></button>
+        <h2 className="modal-title" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+          <Trophy size={22} color="#ffd700" /> LEADERBOARD
+        </h2>
         <p className="modal-subtitle">Top Online Ludo Champions</p>
 
         <div className="leaderboard-list">
@@ -335,21 +343,23 @@ function LeaderboardModal() {
             <div key={entry.id} className={`lb-row ${entry.id === user.id ? 'me' : ''}`}>
               <div className="lb-left">
                 <span className="lb-rank">#{idx + 1}</span>
-                <span style={{ fontSize: 20 }}>{entry.avatar}</span>
+                <div style={{ width: 32, height: 32, borderRadius: '50%', overflow: 'hidden', border: '1.5px solid #ffd700', flexShrink: 0 }}>
+                  <AvatarPortrait avatar={entry.avatar} pictureUrl={entry.pictureUrl} name={entry.username} />
+                </div>
                 <div>
                   <div style={{ fontSize: 13, fontWeight: 800 }}>{entry.username}</div>
                   <div style={{ fontSize: 10, color: '#80d8ff' }}>Wins: {entry.wins}</div>
                 </div>
               </div>
-              <div style={{ fontSize: 12, fontWeight: 900, color: '#ffd700' }}>
-                🪙 {entry.coins.toLocaleString()}
+              <div style={{ fontSize: 12, fontWeight: 900, color: '#ffd700', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <CoinSvg size={13} /> {entry.coins.toLocaleString()}
               </div>
             </div>
           ))}
         </div>
 
         <button className="btn-close-pill" onClick={() => { sounds.playClick(); setActiveModal(null); }}>
-          ✕ Close
+          Close
         </button>
       </div>
     </div>
@@ -359,30 +369,32 @@ function LeaderboardModal() {
 function SettingsModal() {
   const { activeModal, setActiveModal, user, updateProfile, showToast } = useApp();
   const [nameInput, setNameInput] = useState(user.username || '');
+  const [avatarChoice, setAvatarChoice] = useState(resolveAvatarId(user.avatar));
   const [soundChk, setSoundChk] = useState(sounds.soundEnabled);
   const [vibChk, setVibChk] = useState(sounds.vibEnabled);
 
   useEffect(() => {
     if (activeModal === 'settings') {
       setNameInput(user.username || '');
+      setAvatarChoice(resolveAvatarId(user.avatar));
     }
-  }, [activeModal, user.username]);
+  }, [activeModal, user.username, user.avatar]);
 
   if (activeModal !== 'settings') return null;
 
   const handleSave = async () => {
     sounds.playClick();
-    if (nameInput.trim().length >= 2) {
-      await updateProfile(nameInput.trim());
-      showToast('✅ Settings saved!');
-    }
+    await updateProfile(nameInput.trim() || user.username, avatarChoice);
+    showToast('Profile & settings saved!');
     setActiveModal(null);
   };
 
   return (
     <div id="modal-settings" className="modal-overlay active">
       <div className="modal-card">
-        <h2 className="modal-title">SETTINGS ⚙️</h2>
+        <h2 className="modal-title" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+          <Settings size={21} color="#ffd700" /> SETTINGS
+        </h2>
         <div className="setting-row">
           <span>Sound Effects</span>
           <input
@@ -405,7 +417,7 @@ function SettingsModal() {
             }}
           />
         </div>
-        <div className="modal-section" style={{ marginTop: 10 }}>
+        <div className="modal-section" style={{ marginTop: 6 }}>
           <label>PLAYER NAME</label>
           <input
             type="text"
@@ -415,6 +427,23 @@ function SettingsModal() {
             onChange={(e) => setNameInput(e.target.value)}
             placeholder="Your Name"
           />
+        </div>
+        <div className="modal-section">
+          <label>AVATAR PORTRAIT</label>
+          <div className="avatar-choices-grid">
+            {AVATAR_LIST.map((av) => (
+              <button
+                key={av.id}
+                type="button"
+                title={av.label}
+                className={`avatar-choice-btn ${avatarChoice === av.id ? 'selected' : ''}`}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 4 }}
+                onClick={() => { sounds.playClick(); setAvatarChoice(av.id); }}
+              >
+                <AvatarPortrait avatar={av.id} size={34} />
+              </button>
+            ))}
+          </div>
         </div>
         <button className="btn-gold" onClick={handleSave}>SAVE & CLOSE</button>
       </div>
@@ -429,14 +458,16 @@ function RulesModal() {
   return (
     <div className="modal-overlay active">
       <div className="modal-card royal-modal-card">
-        <button className="modal-close-x" onClick={() => { sounds.playClick(); setActiveModal(null); }}>✕</button>
-        <h2 className="modal-title">👑 LUDO RULES</h2>
+        <button className="modal-close-x" onClick={() => { sounds.playClick(); setActiveModal(null); }}><X size={15} /></button>
+        <h2 className="modal-title" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+          <BookOpen size={21} color="#ffd700" /> LUDO RULES
+        </h2>
         <div className="rules-list">
           <p>1. Roll a <strong>6</strong> to bring a pawn out of its colored home base.</p>
           <p>2. Rolling a <strong>6</strong>, capturing an opponent pawn, or reaching the center crown grants a <strong>BONUS ROLL</strong>.</p>
-          <p>3. Safe squares marked with <strong>★ Stars</strong> or colored arrows protect pawns from capture.</p>
+          <p>3. Safe squares marked with <strong>Stars (★)</strong> or colored arrows protect pawns from capture.</p>
           <p>4. Rolling three consecutive 6s passes your turn to the next player.</p>
-          <p>5. First player to bring all 4 pawns to the center crown wins the Prize Pot!</p>
+          <p>5. Each player has <strong>3 Skip Chances</strong> (15s per turn). Missing 3 turns forfeits the match to the opponent.</p>
         </div>
         <button className="btn-close-pill" onClick={() => { sounds.playClick(); setActiveModal(null); }}>
           Got It!
@@ -447,18 +478,29 @@ function RulesModal() {
 }
 
 function NotifyModal() {
-  const { activeModal, setActiveModal, onlineStats } = useApp();
+  const { activeModal, setActiveModal, onlineStats, pingMs } = useApp();
   if (activeModal !== 'notify') return null;
 
   return (
     <div className="modal-overlay active">
       <div className="modal-card royal-modal-card">
-        <button className="modal-close-x" onClick={() => { sounds.playClick(); setActiveModal(null); }}>✕</button>
-        <h2 className="modal-title">🔔 NOTIFICATIONS</h2>
+        <button className="modal-close-x" onClick={() => { sounds.playClick(); setActiveModal(null); }}><X size={15} /></button>
+        <h2 className="modal-title" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+          <Bell size={21} color="#ffd700" /> SERVER STATUS
+        </h2>
         <div className="rules-list">
-          <p>🌐 <strong>Priority Real-Player Matchmaking</strong> is live! Search searches for online humans for 25s before filling open slots.</p>
-          <p>🤖 <strong>Smart Server Turn Engine</strong> keeps all online turns moving seamlessly with zero freeze.</p>
-          <p>🟢 <strong>Live Server:</strong> {onlineStats.onlineSockets} active players right now.</p>
+          <p style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <Globe size={15} color="#64b5f6" />
+            <span><strong>Priority Matchmaking:</strong> Searches 25s for real online users before adding bots.</span>
+          </p>
+          <p style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <Shield size={15} color="#ff5252" />
+            <span><strong>3-Skip Anti-AFK Rule:</strong> Missing 3 turns forfeits the match cleanly.</span>
+          </p>
+          <p style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <Zap size={15} color="#00e676" />
+            <span><strong>Live Status:</strong> {onlineStats.onlineSockets} players online{pingMs !== null ? ` (${pingMs}ms ping)` : ''}.</span>
+          </p>
         </div>
         <button className="btn-close-pill" onClick={() => { sounds.playClick(); setActiveModal(null); }}>
           Close

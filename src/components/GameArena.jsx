@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { ArrowLeft, Volume2, VolumeX, Heart, MessageCircle, Trophy, Crown } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
   C, COLOR_NAMES, P, S, STAR, SAFE, H, YO, SP,
@@ -6,6 +7,7 @@ import {
   getPixelPos, getLegalMoves, createInitialBoard
 } from '../utils/constants';
 import { sounds } from '../utils/audio';
+import { AvatarPortrait, FlagIcon, CoinSvg } from '../utils/avatars';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -54,8 +56,8 @@ function PlayerPanel({
           style={{ strokeDashoffset: isActive && !isEliminated ? dashOffset : 0 }}
         />
       </svg>
-      <div className="p-avatar" style={{ background: C[color] }}>
-        {playerInfo?.avatar || '👑'}
+      <div className="p-avatar" style={{ background: C[color], overflow: 'hidden' }}>
+        <AvatarPortrait avatar={playerInfo?.avatar} pictureUrl={playerInfo?.pictureUrl} name={playerInfo?.name} />
       </div>
       {reactionEmoji && <div className="reaction-bubble pop">{reactionEmoji}</div>}
       {chatText && <div className="chat-bubble-toast">{chatText}</div>}
@@ -67,9 +69,11 @@ function PlayerPanel({
       <span className="p-name">
         {playerInfo ? (isMe ? `${playerInfo.name} (You)` : playerInfo.name) : `${COLOR_NAMES[color]}`}
       </span>
-      <span className="p-coins">💰 {(12000 + color * 3420).toLocaleString()}</span>
+      <span className="p-coins" style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+        <CoinSvg size={11} /> {(playerInfo?.coins ?? 10000).toLocaleString()}
+      </span>
       <span className="p-tokens">
-        {isEliminated ? '❌ OUT (3 Skips)' : `Home: ${finishedCount}/4`}
+        {isEliminated ? 'OUT (3 Skips)' : `Home: ${finishedCount}/4`}
       </span>
     </div>
   );
@@ -83,15 +87,19 @@ function PlayerPanel({
   return (
     <div className={`player-panel ${isActive && !isEliminated ? 'active-turn' : ''} ${isEliminated ? 'eliminated' : ''}`}>
       <div className="p-panel-top">
-        <div className="p-flag-badge">
-          {playerInfo?.flag || '🇮🇳'} {playerInfo?.country || 'India'}
+        <div className="p-flag-badge" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          <FlagIcon flag={playerInfo?.flag || 'IN'} width={13} height={9} />
+          <span>{playerInfo?.country || 'India'}</span>
         </div>
         {!playerInfo?.isBot && (
           <div className="p-lives" title={`Skip chances left: ${livesLeft}/${maxSkips}`}>
             {Array.from({ length: maxSkips }, (_, idx) => (
-              <span key={idx} className={idx < livesLeft ? 'life-on' : 'life-off'}>
-                {idx < livesLeft ? '❤️' : '🖤'}
-              </span>
+              <Heart
+                key={idx}
+                size={10}
+                fill={idx < livesLeft ? '#ff1744' : 'transparent'}
+                color={idx < livesLeft ? '#ff1744' : '#78909c'}
+              />
             ))}
           </div>
         )}
@@ -736,13 +744,17 @@ export default function GameArena() {
     <div id="game-screen" className="screen active">
       {/* Top Game Bar */}
       <div className="game-header">
-        <button className="game-nav-btn" onClick={handleExit}>⬅ Exit</button>
+        <button className="game-nav-btn" onClick={handleExit} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+          <ArrowLeft size={14} /> Exit
+        </button>
         <div className="pot-badge">
           <span className="pot-label">PRIZE POT</span>
-          <span className="pot-amount">💰 {(matchConfig?.pot || 2000).toLocaleString()}</span>
+          <span className="pot-amount" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <CoinSvg size={14} /> {(matchConfig?.pot || 2000).toLocaleString()}
+          </span>
         </div>
-        <button className="game-nav-btn" onClick={toggleSound}>
-          {soundOn ? '🔊' : '🔇'}
+        <button className="game-nav-btn" onClick={toggleSound} aria-label="Toggle Sound">
+          {soundOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
         </button>
       </div>
 
@@ -928,8 +940,8 @@ export default function GameArena() {
         </div>
         <div className="quick-chat-bar">
           {QUICK_CHATS.map(txt => (
-            <button key={txt} className="quick-chat-chip" onClick={() => sendQuickChat(txt)}>
-              💬 {txt}
+            <button key={txt} className="quick-chat-chip" onClick={() => sendQuickChat(txt)} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <MessageCircle size={11} /> {txt}
             </button>
           ))}
         </div>
@@ -941,21 +953,23 @@ export default function GameArena() {
           <canvas ref={confettiCanvasRef} id="confetti-canvas" />
           <div className="modal-card win-card">
             <div className="trophy-wrap">
-              <div className="trophy-icon">🏆</div>
+              <div className="trophy-icon">
+                <Trophy size={60} color="#ffd700" fill="#ffb300" />
+              </div>
             </div>
             <h2 className="win-title">VICTORY!</h2>
-            <p className="win-name" style={{ color: C[winnerInfo.winnerColor] }}>
-              {winnerInfo.winnerName.toUpperCase()} WINS! 👑
+            <p className="win-name" style={{ color: C[winnerInfo.winnerColor], display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+              {winnerInfo.winnerName.toUpperCase()} WINS! <Crown size={18} color="#ffd700" />
             </p>
             {winnerInfo.reason === 'opponent_3_skips' && (
               <p style={{ fontSize: 12, color: '#ffca28', fontWeight: 700, marginTop: -6 }}>
-                Opponent missed 3 turns — Match Forfeited! 🏳️
+                Opponent missed 3 turns — Match Forfeited!
               </p>
             )}
-            <div className="win-coins">
+            <div className="win-coins" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}>
               {isOnline && winnerInfo.winnerColor !== myOnlineColor
                 ? 'Better luck next time!'
-                : `+${(winnerInfo.prizePot || 2000).toLocaleString()} Coins Won! 💰`}
+                : <><CoinSvg size={17} /> +{((winnerInfo.prizePot || 2000)).toLocaleString()} Coins Won!</>}
             </div>
             {!isOnline && (
               <button

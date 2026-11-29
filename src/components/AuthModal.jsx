@@ -1,14 +1,13 @@
 import React, { useState } from 'react';
+import { Crown, Gift, LogOut, ShieldCheck } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { sounds } from '../utils/audio';
-
-const AVATAR_OPTIONS = ['👑', '🐯', '💎', '🚀', '🦁', '🌸', '⚡', '🎯'];
+import { AVATAR_LIST, AvatarPortrait, resolveAvatarId } from '../utils/avatars';
 
 export default function AuthModal() {
   const { activeModal, setActiveModal, user, loginGoogle, loginManual, registerManual, logoutToGuest, showToast } = useApp();
-  const [tab, setTab] = useState('google'); // google | login | register
+  const [tab, setTab] = useState('google');
 
-  // Google inline input instead of window.prompt for clean Android UX
   const [googleName, setGoogleName] = useState('');
   const [googleMsg, setGoogleMsg] = useState('');
 
@@ -19,7 +18,7 @@ export default function AuthModal() {
   const [regName, setRegName] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regPass, setRegPass] = useState('');
-  const [regAvatar, setRegAvatar] = useState('👑');
+  const [regAvatar, setRegAvatar] = useState(resolveAvatarId(user.avatar));
   const [regMsg, setRegMsg] = useState({ text: '', isErr: false });
   const [loading, setLoading] = useState(false);
 
@@ -42,7 +41,7 @@ export default function AuthModal() {
     const res = await loginGoogle(display);
     setLoading(false);
     if (res.success) {
-      showToast('🟢 Signed in with Google!');
+      showToast('Signed in with Google!');
       setActiveModal(null);
     } else {
       setGoogleMsg(res.message);
@@ -61,7 +60,7 @@ export default function AuthModal() {
     setLoginMsg({ text: res.message, isErr: !res.success });
     if (res.success) {
       showToast(res.message);
-      setTimeout(() => setActiveModal(null), 500);
+      setTimeout(() => setActiveModal(null), 400);
     }
   };
 
@@ -80,16 +79,22 @@ export default function AuthModal() {
     setLoading(false);
     setRegMsg({ text: res.message, isErr: !res.success });
     if (res.success) {
-      showToast('🎉 Account created successfully!');
-      setTimeout(() => setActiveModal(null), 500);
+      showToast('Account created successfully!');
+      setTimeout(() => setActiveModal(null), 400);
     }
   };
 
   return (
     <div id="modal-auth" className="modal-overlay active">
       <div className="modal-card auth-modal-card">
-        <div className="auth-header-icon">👑</div>
-        <h2 className="modal-title" style={{ marginTop: 4 }}>PLAYER ACCOUNT</h2>
+        <div className="auth-header-icon" style={{ display: 'flex', justifyContent: 'center' }}>
+          <div style={{ width: 54, height: 54, borderRadius: '50%', border: '2px solid #ffd700', overflow: 'hidden' }}>
+            <AvatarPortrait avatar={user.avatar} pictureUrl={user.pictureUrl} name={user.username} />
+          </div>
+        </div>
+        <h2 className="modal-title" style={{ marginTop: 4, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+          <Crown size={20} color="#ffd700" /> PLAYER ACCOUNT
+        </h2>
         <p className="modal-subtitle">
           Logged in as: {user.username} ({user.authProvider || 'guest'})
         </p>
@@ -120,7 +125,7 @@ export default function AuthModal() {
         {tab === 'google' && (
           <div className="auth-tab-content">
             <p style={{ fontSize: 12, color: '#80d8ff', margin: '10px 0' }}>
-              Sign in instantly with Google so opponents can identify you in online matches!
+              Sign in with Google so opponents can identify you in online matches!
             </p>
             <input
               type="text"
@@ -140,7 +145,7 @@ export default function AuthModal() {
               <span>{loading ? 'Connecting...' : 'Continue with Google'}</span>
             </button>
             <div className="google-bonus-chip">
-              <span>🎁</span> <strong>+5,000 Bonus Coins</strong> on first Google Sign-In!
+              <Gift size={14} /> <strong>+5,000 Bonus Coins</strong> on first Google Sign-In!
             </div>
             {googleMsg && (
               <div style={{ fontSize: 12, marginTop: 8, color: '#ffca28' }}>{googleMsg}</div>
@@ -202,16 +207,20 @@ export default function AuthModal() {
               onChange={(e) => setRegPass(e.target.value)}
             />
             <div className="modal-section" style={{ marginTop: 4 }}>
-              <label>CHOOSE AVATAR</label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <ShieldCheck size={13} /> CHOOSE AVATAR PORTRAIT
+              </label>
               <div className="avatar-choices-grid">
-                {AVATAR_OPTIONS.map((av) => (
+                {AVATAR_LIST.map((av) => (
                   <button
-                    key={av}
+                    key={av.id}
                     type="button"
-                    className={`avatar-choice-btn ${regAvatar === av ? 'selected' : ''}`}
-                    onClick={() => { sounds.playClick(); setRegAvatar(av); }}
+                    title={av.label}
+                    className={`avatar-choice-btn ${regAvatar === av.id ? 'selected' : ''}`}
+                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 4 }}
+                    onClick={() => { sounds.playClick(); setRegAvatar(av.id); }}
                   >
-                    {av}
+                    <AvatarPortrait avatar={av.id} size={36} />
                   </button>
                 ))}
               </div>
@@ -230,14 +239,14 @@ export default function AuthModal() {
         {user.authProvider !== 'guest' && (
           <button
             className="btn-cancel"
-            style={{ color: '#ff8a80', marginTop: 4 }}
+            style={{ color: '#ff8a80', marginTop: 4, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
             onClick={() => {
               sounds.playClick();
               logoutToGuest();
               showToast('Switched back to Guest mode.');
             }}
           >
-            Sign Out (Switch to Guest)
+            <LogOut size={13} /> Sign Out (Switch to Guest)
           </button>
         )}
 

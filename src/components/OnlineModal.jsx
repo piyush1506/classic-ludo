@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
+import { Globe, Rocket, Users, Link2, Play, X, Copy, Crown } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { C } from '../utils/constants';
 import { sounds } from '../utils/audio';
+import { CoinSvg, FlagIcon } from '../utils/avatars';
 
 export default function OnlineModal() {
   const {
@@ -18,7 +20,7 @@ export default function OnlineModal() {
     showToast
   } = useApp();
 
-  const [tab, setTab] = useState('quick'); // quick | create | join
+  const [tab, setTab] = useState('quick');
   const [quickPlayers, setQuickPlayers] = useState(4);
   const [quickBet, setQuickBet] = useState(500);
 
@@ -81,17 +83,15 @@ export default function OnlineModal() {
     <div id="modal-online" className="modal-overlay active">
       <div className="modal-card royal-modal-card">
         <button className="modal-close-x" aria-label="Close" onClick={handleClose}>
-          ✕
+          <X size={15} />
         </button>
 
         {/* Header */}
         <div className="online-header-wreath">
-          <span className="laurel laurel-sm">🌿</span>
-          <span className="online-globe-badge">🌐</span>
+          <Globe size={22} color="#64b5f6" />
           <h2 className="modal-title royal-online-title">
             PLAY <span className="gold-txt">ONLINE</span>
           </h2>
-          <span className="laurel laurel-sm laurel-right">🌿</span>
         </div>
         <div className="title-glow-line" />
 
@@ -99,30 +99,24 @@ export default function OnlineModal() {
         <div className="seg-ctrl royal-tabs" id="online-tabs">
           <button
             className={`seg-btn ${tab === 'quick' ? 'active' : ''}`}
-            onClick={() => {
-              sounds.playClick();
-              setTab('quick');
-            }}
+            onClick={() => { sounds.playClick(); setTab('quick'); }}
+            style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
           >
-            🚀 Quick Match
+            <Rocket size={13} /> Quick Match
           </button>
           <button
             className={`seg-btn ${tab === 'create' ? 'active' : ''}`}
-            onClick={() => {
-              sounds.playClick();
-              setTab('create');
-            }}
+            onClick={() => { sounds.playClick(); setTab('create'); }}
+            style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
           >
-            👥 Create Room
+            <Users size={13} /> Create Room
           </button>
           <button
             className={`seg-btn ${tab === 'join' ? 'active' : ''}`}
-            onClick={() => {
-              sounds.playClick();
-              setTab('join');
-            }}
+            onClick={() => { sounds.playClick(); setTab('join'); }}
+            style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
           >
-            🔗 Join Room
+            <Link2 size={13} /> Join Room
           </button>
         </div>
 
@@ -135,18 +129,17 @@ export default function OnlineModal() {
 
             <div className="royal-inner-box">
               <div className="modal-section">
-                <label>👥 Select Mode:</label>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <Users size={13} /> Select Mode:
+                </label>
                 <div className="seg-ctrl royal-mode-pills">
                   {[2, 3, 4].map((val) => (
                     <button
                       key={val}
                       className={`seg-btn checkable-pill ${quickPlayers === val ? 'active' : ''}`}
-                      onClick={() => {
-                        sounds.playClick();
-                        setQuickPlayers(val);
-                      }}
+                      onClick={() => { sounds.playClick(); setQuickPlayers(val); }}
                     >
-                      👥 {val} Players
+                      <Users size={12} /> {val} Players
                       <span className="check-badge">✓</span>
                     </button>
                   ))}
@@ -154,18 +147,17 @@ export default function OnlineModal() {
               </div>
 
               <div className="modal-section" style={{ marginTop: '12px' }}>
-                <label>🪙 Entry Fee:</label>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <CoinSvg size={13} /> Entry Fee:
+                </label>
                 <div className="bet-row royal-bet-row">
                   {[500, 1000, 2500].map((amt) => (
                     <button
                       key={amt}
                       className={`bet-chip checkable-pill ${quickBet === amt ? 'active' : ''}`}
-                      onClick={() => {
-                        sounds.playClick();
-                        setQuickBet(amt);
-                      }}
+                      onClick={() => { sounds.playClick(); setQuickBet(amt); }}
                     >
-                      🪙 {amt.toLocaleString()}
+                      <CoinSvg size={13} /> {amt.toLocaleString()}
                       <span className="check-badge">✓</span>
                     </button>
                   ))}
@@ -181,7 +173,8 @@ export default function OnlineModal() {
                 startQuickMatch(quickPlayers, quickBet);
               }}
             >
-              <span className="cta-play-circle">▶</span> FIND MATCH NOW
+              <span className="cta-play-circle"><Play size={11} fill="#ffd54f" color="#ffd54f" /></span>
+              FIND MATCH NOW
             </button>
           </div>
         )}
@@ -196,18 +189,17 @@ export default function OnlineModal() {
                 </div>
                 <div className="royal-inner-box">
                   <div className="modal-section">
-                    <label>👥 Players:</label>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <Users size={13} /> Players:
+                    </label>
                     <div className="seg-ctrl royal-mode-pills">
                       {[2, 3, 4].map((val) => (
                         <button
                           key={val}
                           className={`seg-btn checkable-pill ${createPlayers === val ? 'active' : ''}`}
-                          onClick={() => {
-                            sounds.playClick();
-                            setCreatePlayers(val);
-                          }}
+                          onClick={() => { sounds.playClick(); setCreatePlayers(val); }}
                         >
-                          👥 {val} Players
+                          <Users size={12} /> {val} Players
                           <span className="check-badge">✓</span>
                         </button>
                       ))}
@@ -215,18 +207,17 @@ export default function OnlineModal() {
                   </div>
 
                   <div className="modal-section" style={{ marginTop: '12px' }}>
-                    <label>🪙 Entry Fee:</label>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <CoinSvg size={13} /> Entry Fee:
+                    </label>
                     <div className="bet-row royal-bet-row">
                       {[500, 1000, 2500].map((amt) => (
                         <button
                           key={amt}
                           className={`bet-chip checkable-pill ${createBet === amt ? 'active' : ''}`}
-                          onClick={() => {
-                            sounds.playClick();
-                            setCreateBet(amt);
-                          }}
+                          onClick={() => { sounds.playClick(); setCreateBet(amt); }}
                         >
-                          🪙 {amt.toLocaleString()}
+                          <CoinSvg size={13} /> {amt.toLocaleString()}
                           <span className="check-badge">✓</span>
                         </button>
                       ))}
@@ -235,7 +226,8 @@ export default function OnlineModal() {
                 </div>
 
                 <button className="btn-gold royal-cta-pill" onClick={handleCreateRoom}>
-                  <span className="cta-play-circle">▶</span> GENERATE ROOM CODE
+                  <span className="cta-play-circle"><Play size={11} fill="#ffd54f" color="#ffd54f" /></span>
+                  GENERATE ROOM CODE
                 </button>
               </>
             ) : (
@@ -245,8 +237,8 @@ export default function OnlineModal() {
                     SHARE ROOM CODE WITH FRIENDS
                   </span>
                   <div className="room-code-big">{onlineRoomCode}</div>
-                  <button className="copy-code-btn" onClick={copyCode}>
-                    📋 Copy Room Code
+                  <button className="copy-code-btn" onClick={copyCode} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    <Copy size={12} /> Copy Room Code
                   </button>
                 </div>
 
@@ -264,7 +256,7 @@ export default function OnlineModal() {
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span>{p.flag || '🇮🇳'}</span>
+                        <FlagIcon flag={p.flag || 'IN'} />
                         <span
                           style={{
                             width: 13,
@@ -274,8 +266,8 @@ export default function OnlineModal() {
                             border: '1.5px solid #fff'
                           }}
                         />
-                        <span style={{ fontSize: '13px', fontWeight: 800 }}>
-                          {p.name} {p.isHost ? '👑' : ''}
+                        <span style={{ fontSize: '13px', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          {p.name} {p.isHost && <Crown size={12} color="#ffd700" />}
                         </span>
                       </div>
                       <span style={{ fontSize: '11px', color: '#ffd700', fontWeight: 700 }}>{p.colorName}</span>
@@ -286,12 +278,10 @@ export default function OnlineModal() {
                 {isRoomHost ? (
                   <button
                     className="btn-gold royal-cta-pill"
-                    onClick={() => {
-                      sounds.playClick();
-                      startPrivateRoomGame();
-                    }}
+                    onClick={() => { sounds.playClick(); startPrivateRoomGame(); }}
                   >
-                    <span className="cta-play-circle">▶</span> START MATCH ({roomPlayers.length} Players)
+                    <span className="cta-play-circle"><Play size={11} fill="#ffd54f" color="#ffd54f" /></span>
+                    START MATCH ({roomPlayers.length} Players)
                   </button>
                 ) : (
                   <p style={{ fontSize: '12px', color: '#80d8ff', fontWeight: 700 }}>
@@ -343,13 +333,14 @@ export default function OnlineModal() {
             )}
 
             <button className="btn-gold royal-cta-pill" onClick={handleJoinRoom}>
-              <span className="cta-play-circle">▶</span> JOIN & PLAY
+              <span className="cta-play-circle"><Play size={11} fill="#ffd54f" color="#ffd54f" /></span>
+              JOIN & PLAY
             </button>
           </div>
         )}
 
-        <button className="btn-close-pill" onClick={handleClose}>
-          ✕ Close
+        <button className="btn-close-pill" onClick={handleClose} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+          <X size={13} /> Close
         </button>
 
         {/* Bottom Corner Decorations */}

@@ -1,5 +1,7 @@
 import React from 'react';
+import { Clock, Zap, X, Crown, Search } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { AvatarPortrait, FlagIcon } from '../utils/avatars';
 
 export default function MatchmakingRadar() {
   const {
@@ -22,7 +24,7 @@ export default function MatchmakingRadar() {
         <p className="radar-subtitle" id="mm-status-txt">{mmStatusText}</p>
 
         <div className="mm-timer-pill">
-          <span>⏱️</span>
+          <Clock size={15} />
           <span>
             {mmCountdown > 0
               ? `Finding real online players (${mmCountdown}s)`
@@ -34,7 +36,9 @@ export default function MatchmakingRadar() {
         <div className="radar-circle-wrap">
           <div className="radar-sweep" />
           <div className="radar-ping" />
-          <div className="radar-center-logo">👑</div>
+          <div className="radar-center-logo">
+            <Crown size={34} color="#ffd700" fill="#ffd700" />
+          </div>
         </div>
 
         {/* Matchmaking Player Slots */}
@@ -43,8 +47,12 @@ export default function MatchmakingRadar() {
             if (p) {
               return (
                 <div key={p.userId || idx} className="mm-slot ready">
-                  <div className="mm-avatar">{p.avatar || '👑'}</div>
-                  <span className="mm-flag">{p.flag || '🇮🇳'}</span>
+                  <div className="mm-avatar" style={{ overflow: 'hidden' }}>
+                    <AvatarPortrait avatar={p.avatar} pictureUrl={p.pictureUrl} name={p.name} />
+                  </div>
+                  <div className="mm-flag">
+                    <FlagIcon flag={p.flag || 'IN'} />
+                  </div>
                   <span className="mm-name">{p.name}</span>
                   <span className="mm-badge">READY</span>
                 </div>
@@ -52,8 +60,10 @@ export default function MatchmakingRadar() {
             }
             return (
               <div key={`wait-${idx}`} className="mm-slot">
-                <div className="mm-avatar spinner-avatar">?</div>
-                <span className="mm-flag">--</span>
+                <div className="mm-avatar spinner-avatar">
+                  <Search size={18} color="#90caf9" />
+                </div>
+                <span className="mm-flag" style={{ fontSize: 11, color: '#90a4ae' }}>--</span>
                 <span className="mm-name">Searching...</span>
                 <span className="mm-badge">WAITING</span>
               </div>
@@ -63,13 +73,22 @@ export default function MatchmakingRadar() {
 
         <div className="mm-actions-row">
           {isRoomHost && mmCountdown > 2 && (
-            <button className="btn-start-bots" onClick={startWithBotsNow}>
-              ⚡ Play Now (Auto-Fill Open Slots)
+            <button
+              className="btn-start-bots"
+              onClick={startWithBotsNow}
+              style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+            >
+              <Zap size={15} fill="#fff" /> Play Now (Auto-Fill Open Slots)
             </button>
           )}
 
-          <button className="btn-cancel" id="btn-cancel-matchmaking" onClick={cancelMatchmaking}>
-            ✕ Cancel Search
+          <button
+            className="btn-cancel"
+            id="btn-cancel-matchmaking"
+            onClick={cancelMatchmaking}
+            style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
+          >
+            <X size={15} /> Cancel Search
           </button>
         </div>
       </div>
