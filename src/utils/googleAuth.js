@@ -34,9 +34,7 @@ export async function signInWithGoogleNative() {
 
     const res = await SocialLogin.login({
       provider: 'google',
-      options: {
-        scopes: ['email', 'profile'],
-      },
+      options: {},
     });
 
     const profile = res?.result?.profile;
