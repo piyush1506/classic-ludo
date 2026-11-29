@@ -10,8 +10,6 @@ import { AvatarPortrait, FlagIcon, CoinSvg, GemSvg } from '../utils/avatars';
 export default function LobbyScreen() {
   const {
     user,
-    onlineStats,
-    pingMs,
     hasUnreadNotify,
     setHasUnreadNotify,
     setActiveModal,
@@ -204,14 +202,6 @@ export default function LobbyScreen() {
         </div>
         <div className="royal-ribbon-wrap">
           <span className="logo-tagline">THE ULTIMATE REALTIME BOARD GAME</span>
-        </div>
-
-        <div>
-          <span className="online-live-pill">
-            <span className="status-dot-online" />
-            {onlineStats.onlineSockets} Online • {onlineStats.activeMatches} Matches
-            {pingMs !== null ? ` • ${pingMs}ms` : ' • Connecting...'}
-          </span>
         </div>
       </div>
 
