@@ -6,19 +6,24 @@ import { sounds } from '../utils/audio';
 import { showRewardedCoinsAd, showMatchEndInterstitial } from '../utils/admob';
 import { AVATAR_LIST, AvatarPortrait, CoinSvg, resolveAvatarId } from '../utils/avatars';
 
+const LOCAL_COLOR_DOTS = ['#e53935', '#2e7d32', '#fbc02d', '#1565c0'];
+
 function PassPlayModal() {
   const { activeModal, setActiveModal, startLocalPassAndPlay } = useApp();
   const [players, setPlayers] = useState(4);
   const [bet, setBet] = useState(100);
+  const [playerNames, setPlayerNames] = useState(['', '', '', '']);
 
   if (activeModal !== 'passplay') return null;
 
+  const activeColors = players === 2 ? [0, 2] : players === 3 ? [0, 1, 2] : [0, 1, 2, 3];
+
   return (
     <div id="modal-mode" className="modal-overlay active">
-      <div className="modal-card royal-modal-card">
+      <div className="modal-card royal-modal-card" style={{ maxHeight: '90vh', overflowY: 'auto' }}>
         <button className="modal-close-x" onClick={() => { sounds.playClick(); setActiveModal(null); }}><X size={15} /></button>
-        <h2 className="modal-title">PASS N PLAY</h2>
-        <p className="modal-subtitle">2 to 4 Players on the Same Device</p>
+        <h2 className="modal-title">PLAY WITH FRIENDS</h2>
+        <p className="modal-subtitle">2 to 4 Players on the Same Phone</p>
 
         <div className="royal-inner-box">
           <div className="modal-section">
@@ -33,6 +38,39 @@ function PassPlayModal() {
                   {v} Players
                   <span className="check-badge">✓</span>
                 </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="modal-section" style={{ marginTop: 12 }}>
+            <label>PLAYER NAMES (OPTIONAL)</label>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
+              {activeColors.map((colorIdx, idx) => (
+                <div key={colorIdx} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span
+                    style={{
+                      width: 14,
+                      height: 14,
+                      borderRadius: '50%',
+                      background: LOCAL_COLOR_DOTS[colorIdx],
+                      border: '1.5px solid #fff',
+                      flexShrink: 0,
+                    }}
+                  />
+                  <input
+                    type="text"
+                    className="auth-input"
+                    maxLength={14}
+                    placeholder={`Player ${idx + 1}`}
+                    value={playerNames[idx]}
+                    onChange={(e) => {
+                      const next = [...playerNames];
+                      next[idx] = e.target.value;
+                      setPlayerNames(next);
+                    }}
+                    style={{ padding: '7px 10px', fontSize: 13 }}
+                  />
+                </div>
               ))}
             </div>
           </div>
@@ -58,7 +96,7 @@ function PassPlayModal() {
           className="btn-gold royal-cta-pill"
           onClick={() => {
             sounds.playClick();
-            startLocalPassAndPlay(players, bet);
+            startLocalPassAndPlay(players, bet, playerNames);
           }}
         >
           <span className="cta-play-circle"><Play size={11} fill="#ffd54f" color="#ffd54f" /></span> START MATCH

@@ -207,7 +207,7 @@ export default function LobbyScreen() {
 
         <div className="logo-wreath-row">
           <h1 className="game-logo">
-            LUDO <span className="logo-gold">KING</span>
+            CLASSIC <span className="logo-gold">LUDO</span>
           </h1>
         </div>
         <div className="royal-ribbon-wrap">
@@ -251,8 +251,8 @@ export default function LobbyScreen() {
             <Users size={24} color="#fff" />
           </div>
           <div className="card-text">
-            <h3>PASS N PLAY</h3>
-            <p>2 to 4 Players on Same Device</p>
+            <h3>PLAY WITH FRIENDS</h3>
+            <p>Local Match on Same Phone</p>
           </div>
           <span className="card-play-tri"><Play size={18} fill="#ffd700" color="#ffd700" /></span>
         </button>

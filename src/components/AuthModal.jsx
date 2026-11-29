@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Crown, Gift, LogOut, ShieldCheck, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { sounds } from '../utils/audio';
+import { signInWithGoogleNative } from '../utils/googleAuth';
 import { AVATAR_LIST, AvatarPortrait, resolveAvatarId } from '../utils/avatars';
 
 function GoogleGIcon() {
@@ -44,10 +45,33 @@ export default function AuthModal() {
 
   const handleGoogleTrigger = async () => {
     sounds.playClick();
+    setLoading(true);
+    setGoogleMsg('Connecting with Google...');
+
+    const nativeRes = await signInWithGoogleNative();
+    if (nativeRes.configured) {
+      if (!nativeRes.success) {
+        setLoading(false);
+        setGoogleMsg(nativeRes.message || 'Google sign-in failed.');
+        return;
+      }
+      const res = await loginGoogle(nativeRes.userInfo);
+      setLoading(false);
+      if (res.success) {
+        showToast('Signed in with Google!');
+        setShowGoogleConfirm(false);
+        setActiveModal(null);
+      } else {
+        setGoogleMsg(res.message);
+      }
+      return;
+    }
+
+    setLoading(false);
+    setGoogleMsg('');
     const candidate = (tab === 'register' ? regName : loginId).trim();
     if (!showGoogleConfirm && !candidate) {
       setGoogleName(user.authProvider === 'guest' ? '' : user.username);
-      setGoogleMsg('');
       setShowGoogleConfirm(true);
       return;
     }

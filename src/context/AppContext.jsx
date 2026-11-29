@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { io } from 'socket.io-client';
 import { SERVER_URL } from '../utils/constants';
+import { signOutGoogleNative } from '../utils/googleAuth';
 import { sounds } from '../utils/audio';
 
 const AppContext = createContext(null);
@@ -454,21 +455,24 @@ export function AppProvider({ children }) {
     }
   }, [persistLocalUser]);
 
-  const loginGoogle = useCallback(async (displayName) => {
-    const clean = (displayName || 'Google Player').trim();
+  const loginGoogle = useCallback(async (displayNameOrUserInfo) => {
+    const isProfileObj = displayNameOrUserInfo && typeof displayNameOrUserInfo === 'object';
+    const clean = (isProfileObj ? displayNameOrUserInfo.name : displayNameOrUserInfo || 'Google Player').trim();
     const dummyGoogleId = 'g_' + Math.abs(clean.split('').reduce((a, b) => ((a << 5) - a) + b.charCodeAt(0), 0));
+    const userInfo = isProfileObj
+      ? displayNameOrUserInfo
+      : {
+          sub: dummyGoogleId,
+          name: clean,
+          email: `${clean.toLowerCase().replace(/[^a-z0-9]/g, '')}@gmail.com`,
+          picture: ''
+        };
+
     try {
       const res = await fetch(`${SERVER_URL}/api/auth/google`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userInfo: {
-            sub: dummyGoogleId,
-            name: clean,
-            email: `${clean.toLowerCase().replace(/[^a-z0-9]/g, '')}@gmail.com`,
-            picture: ''
-          }
-        })
+        body: JSON.stringify({ userInfo })
       });
       const data = await res.json();
       if (data.success && data.user) {
@@ -484,6 +488,7 @@ export function AppProvider({ children }) {
   const logoutToGuest = useCallback(async () => {
     localStorage.removeItem('lk_auth_token');
     setToken(null);
+    signOutGoogleNative();
     const existingGuestId = localStorage.getItem('lk_guest_id');
     try {
       const res = await fetch(`${SERVER_URL}/api/auth/guest`, {
@@ -537,14 +542,14 @@ export function AppProvider({ children }) {
     }
   }, [persistLocalUser, user.username, user.avatar]);
 
-  const startLocalPassAndPlay = useCallback((wantedPlayers, betAmount) => {
+  const startLocalPassAndPlay = useCallback((wantedPlayers, betAmount, customNames = []) => {
     const colors = wantedPlayers === 2 ? [0, 2] : wantedPlayers === 3 ? [0, 1, 2] : [0, 1, 2, 3];
     setActiveModal(null);
     setMatchConfig({
       mode: 'local',
-      players: colors.map(c => ({
+      players: colors.map((c, idx) => ({
         color: c,
-        name: `${['Red', 'Green', 'Yellow', 'Blue'][c]} Player`,
+        name: (customNames[idx] && customNames[idx].trim()) || `Player ${idx + 1}`,
         flag: 'IN',
         country: 'Local',
         avatar: ['king', 'emerald', 'queen', 'ninja'][c],
