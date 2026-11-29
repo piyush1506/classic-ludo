@@ -381,7 +381,8 @@ app.get('/health', (req, res) => {
 // ================= REALTIME MULTIPLAYER MATCH ENGINE =================
 const rooms = {};
 const MATCHMAKING_WAIT_SEC = 25; // Wait 25s to pair real users first before adding bots
-const HUMAN_TURN_TIMEOUT_MS = 20000; // 20s AFK protection per human turn action
+const HUMAN_TURN_TIMEOUT_MS = parseInt(process.env.TURN_TIMEOUT_MS || '15000', 10); // 15s turn timer before counting as a skip
+const MAX_TURN_SKIPS = 3; // 3 skips = elimination / opponent wins & room destroyed
 
 const HUMAN_BOTS = [
   { name: 'Aravind', flag: '🇮🇳', country: 'India', avatar: '👨' },
@@ -500,7 +501,24 @@ function clearRoomTimers(room) {
   }
 }
 
-async function awardWinnerAndFinish(roomCode, winnerPlayer) {
+async function destroyRoom(roomCode, reason = 'finished') {
+  const room = rooms[roomCode];
+  if (!room) return;
+  clearRoomTimers(room);
+  try {
+    const socketsInRoom = await io.in(roomCode).fetchSockets();
+    for (const s of socketsInRoom) {
+      s.leave(roomCode);
+      if (s.currentRoom === roomCode) s.currentRoom = null;
+    }
+  } catch (err) {
+    console.warn('[Room Cleanup] fetchSockets error:', err.message);
+  }
+  delete rooms[roomCode];
+  console.log(`[Room Destroyed] ${roomCode} (${reason})`);
+}
+
+async function awardWinnerAndFinish(roomCode, winnerPlayer, reason = 'completed') {
   const room = rooms[roomCode];
   if (!room || room.status === 'finished') return;
 
@@ -508,7 +526,7 @@ async function awardWinnerAndFinish(roomCode, winnerPlayer) {
   clearRoomTimers(room);
 
   const potWon = (room.betAmount || 500) * room.players.length;
-  console.log(`[Game Won] ${winnerPlayer.name} won room ${roomCode}! Prize: ${potWon}`);
+  console.log(`[Game Won] ${winnerPlayer.name} won room ${roomCode} (${reason})! Prize: ${potWon}`);
 
   const allUsers = getUsers();
   for (const p of room.players) {
@@ -547,8 +565,83 @@ async function awardWinnerAndFinish(roomCode, winnerPlayer) {
     winnerColor: winnerPlayer.color,
     winnerName: winnerPlayer.name,
     userId: winnerPlayer.userId,
-    prizePot: potWon
+    prizePot: potWon,
+    reason
   });
+
+  await destroyRoom(roomCode, reason);
+}
+
+function handlePlayerTimeoutSkip(roomCode, activePlayer) {
+  const room = rooms[roomCode];
+  if (!room || room.status !== 'in_game') return;
+  if (room.currentTurnColor !== activePlayer.color) return;
+
+  if (room.turnActionTimer) {
+    clearTimeout(room.turnActionTimer);
+    room.turnActionTimer = null;
+  }
+
+  room.skips = room.skips || {};
+  const nextSkips = (room.skips[activePlayer.color] || 0) + 1;
+  room.skips[activePlayer.color] = nextSkips;
+
+  console.log(`[Turn Skipped] Room ${roomCode}: ${activePlayer.name} (${COLOR_NAMES[activePlayer.color]}) skip ${nextSkips}/${MAX_TURN_SKIPS}`);
+
+  io.to(roomCode).emit('turn_skipped', {
+    playerColor: activePlayer.color,
+    playerName: activePlayer.name,
+    skips: nextSkips,
+    maxSkips: MAX_TURN_SKIPS
+  });
+
+  if (nextSkips < MAX_TURN_SKIPS) {
+    advanceTurn(roomCode);
+    return;
+  }
+
+  // Reached 3 skips: Eliminate player!
+  activePlayer.eliminated = true;
+  room.board[activePlayer.color] = [-1, -1, -1, -1];
+  const prevColors = [...room.activeColors];
+  const elimPos = prevColors.indexOf(activePlayer.color);
+  room.activeColors = room.activeColors.filter(c => c !== activePlayer.color);
+
+  io.to(roomCode).emit('player_eliminated', {
+    playerColor: activePlayer.color,
+    playerName: activePlayer.name,
+    reason: '3_skips',
+    activeColors: room.activeColors
+  });
+
+  const remainingPlayers = room.players.filter(p => room.activeColors.includes(p.color) && !p.eliminated);
+  const remainingHumans = remainingPlayers.filter(p => !p.isBot);
+
+  if (remainingPlayers.length === 1 || remainingHumans.length === 0) {
+    if (remainingPlayers.length > 0) {
+      awardWinnerAndFinish(roomCode, remainingPlayers[0], 'opponent_3_skips');
+    } else {
+      destroyRoom(roomCode, 'all_eliminated');
+    }
+    return;
+  }
+
+  // Advance to next surviving player cleanly
+  const nextColor = prevColors
+    .slice(elimPos + 1)
+    .concat(prevColors.slice(0, elimPos))
+    .find(c => room.activeColors.includes(c)) ?? room.activeColors[0];
+
+  room.currentTurnColor = nextColor;
+  room.turnPhase = 'roll';
+  room.consecutiveSixes = 0;
+
+  const nextPlayer = room.players.find(p => p.color === nextColor);
+  io.to(roomCode).emit('turn_changed', {
+    nextPlayerColor: nextColor,
+    userId: nextPlayer ? nextPlayer.userId : null
+  });
+  scheduleTurn(roomCode, 850);
 }
 
 function startMatchSession(roomCode) {
@@ -566,6 +659,8 @@ function startMatchSession(roomCode) {
   room.turnPhase = 'roll';
   room.consecutiveSixes = 0;
   room.lastDiceVal = 1;
+  room.skips = {};
+  room.activeColors.forEach(c => { room.skips[c] = 0; });
 
   console.log(`[Match Started] Room ${roomCode}:`, room.players.map(p => `${p.name} (${p.colorName}${p.isBot ? ' - Bot' : ''})`).join(', '));
 
@@ -574,7 +669,8 @@ function startMatchSession(roomCode) {
     players: room.players,
     activeColors: room.activeColors,
     currentTurnColor: room.currentTurnColor,
-    pot: room.betAmount * room.players.length
+    pot: room.betAmount * room.players.length,
+    maxSkips: MAX_TURN_SKIPS
   });
 
   // Allow 1.3s for clients to finish launching game board before first turn/bot fires
@@ -656,13 +752,12 @@ function scheduleTurn(roomCode, botDelayMs = 950) {
       performRoll(roomCode, activePlayer);
     }, botDelayMs);
   } else {
-    // AFK safety net for human players so game never stalls
+    // Human has 15s to roll; missing counts as a skip (3 skips = eliminated & opponent wins)
     room.turnActionTimer = setTimeout(() => {
       const r = rooms[roomCode];
       if (!r || r.status !== 'in_game' || r.currentTurnColor !== activePlayer.color) return;
       if (r.turnPhase === 'roll') {
-        console.log(`[AFK Auto-Roll] ${activePlayer.name} timed out rolling in ${roomCode}`);
-        performRoll(roomCode, activePlayer, true);
+        handlePlayerTimeoutSkip(roomCode, activePlayer);
       }
     }, HUMAN_TURN_TIMEOUT_MS);
   }
@@ -720,18 +815,11 @@ function performRoll(roomCode, activePlayer, isAfkAuto = false) {
       performMove(roomCode, activePlayer, chosenIdx);
     }, 950);
   } else {
-    // Human has 20s to choose pawn, otherwise auto-pick best move
+    // Human has 15s to move pawn; missing counts as a skip (3 skips = eliminated & opponent wins)
     room.turnActionTimer = setTimeout(() => {
       const r = rooms[roomCode];
       if (!r || r.status !== 'in_game' || r.turnPhase !== 'move' || r.currentTurnColor !== activePlayer.color) return;
-      const movesNow = getLegalMoves(r.board, activePlayer.color, r.lastDiceVal);
-      if (movesNow.length > 0) {
-        console.log(`[AFK Auto-Move] ${activePlayer.name} timed out moving in ${roomCode}`);
-        const chosenIdx = pickSmartBotMove(r.board, r.activeColors, activePlayer.color, movesNow, r.lastDiceVal);
-        performMove(roomCode, activePlayer, chosenIdx);
-      } else {
-        advanceTurn(roomCode);
-      }
+      handlePlayerTimeoutSkip(roomCode, activePlayer);
     }, HUMAN_TURN_TIMEOUT_MS);
   }
 }

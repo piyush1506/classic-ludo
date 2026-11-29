@@ -234,7 +234,8 @@ export function AppProvider({ children }) {
           players: data.players || [],
           activeColors: data.activeColors || [0, 1, 2, 3],
           currentTurnColor: data.currentTurnColor ?? 0,
-          pot: data.pot || 2000
+          pot: data.pot || 2000,
+          maxSkips: data.maxSkips || 3
         });
         setScreen('game');
       }, 650);
@@ -254,6 +255,14 @@ export function AppProvider({ children }) {
 
     s.on('turn_changed', (data) => {
       gameEventHandlersRef.current.onTurnChanged?.(data);
+    });
+
+    s.on('turn_skipped', (data) => {
+      gameEventHandlersRef.current.onTurnSkipped?.(data);
+    });
+
+    s.on('player_eliminated', (data) => {
+      gameEventHandlersRef.current.onPlayerEliminated?.(data);
     });
 
     s.on('game_over', (data) => {

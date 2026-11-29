@@ -2134,3 +2134,29 @@ html, body {
   border-radius: 999px;
   cursor: pointer;
 }
+
+.p-panel-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 2px;
+}
+
+.p-lives {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  font-size: 9px;
+  line-height: 1;
+}
+
+.p-lives .life-off {
+  opacity: 0.45;
+}
+
+.player-panel.eliminated {
+  opacity: 0.48;
+  filter: grayscale(0.7);
+  border-color: rgba(255, 82, 82, 0.5);
+}

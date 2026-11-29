@@ -33,11 +33,15 @@ function PlayerPanel({
   diceFace,
   isRolling,
   timerProgress,
+  skipsCount = 0,
+  maxSkips = 3,
+  isEliminated = false,
   reactionEmoji,
   chatText,
   onDiceClick
 }) {
   const dashOffset = 113 * (1 - timerProgress / 100);
+  const livesLeft = Math.max(0, maxSkips - skipsCount);
   const avatarNode = (
     <div className="p-avatar-wrap">
       <svg className="timer-ring" viewBox="0 0 44 44">
@@ -47,7 +51,7 @@ function PlayerPanel({
           cx="22"
           cy="22"
           r="18"
-          style={{ strokeDashoffset: isActive ? dashOffset : 0 }}
+          style={{ strokeDashoffset: isActive && !isEliminated ? dashOffset : 0 }}
         />
       </svg>
       <div className="p-avatar" style={{ background: C[color] }}>
@@ -64,7 +68,9 @@ function PlayerPanel({
         {playerInfo ? (isMe ? `${playerInfo.name} (You)` : playerInfo.name) : `${COLOR_NAMES[color]}`}
       </span>
       <span className="p-coins">💰 {(12000 + color * 3420).toLocaleString()}</span>
-      <span className="p-tokens">Home: {finishedCount}/4</span>
+      <span className="p-tokens">
+        {isEliminated ? '❌ OUT (3 Skips)' : `Home: ${finishedCount}/4`}
+      </span>
     </div>
   );
 
@@ -75,9 +81,20 @@ function PlayerPanel({
   );
 
   return (
-    <div className={`player-panel ${isActive ? 'active-turn' : ''}`}>
-      <div className="p-flag-badge">
-        {playerInfo?.flag || '🇮🇳'} {playerInfo?.country || 'India'}
+    <div className={`player-panel ${isActive && !isEliminated ? 'active-turn' : ''} ${isEliminated ? 'eliminated' : ''}`}>
+      <div className="p-panel-top">
+        <div className="p-flag-badge">
+          {playerInfo?.flag || '🇮🇳'} {playerInfo?.country || 'India'}
+        </div>
+        {!playerInfo?.isBot && (
+          <div className="p-lives" title={`Skip chances left: ${livesLeft}/${maxSkips}`}>
+            {Array.from({ length: maxSkips }, (_, idx) => (
+              <span key={idx} className={idx < livesLeft ? 'life-on' : 'life-off'}>
+                {idx < livesLeft ? '❤️' : '🖤'}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
       <div className="p-panel-body">
         {isMirrored ? (
@@ -111,10 +128,14 @@ export default function GameArena() {
   } = useApp();
 
   const isOnline = matchConfig?.mode === 'online';
-  const activePlayers = useMemo(
+  const maxSkips = matchConfig?.maxSkips || 3;
+  const initialColors = useMemo(
     () => matchConfig?.activeColors || [0, 1, 2, 3],
     [matchConfig]
   );
+  const [activePlayers, setActivePlayers] = useState(initialColors);
+  const [eliminatedColors, setEliminatedColors] = useState([]);
+  const [skipsMap, setSkipsMap] = useState({ 0: 0, 1: 0, 2: 0, 3: 0 });
   const playersMap = useMemo(() => {
     const map = {};
     (matchConfig?.players || []).forEach(p => {
@@ -138,6 +159,8 @@ export default function GameArena() {
   const [winnerInfo, setWinnerInfo] = useState(null);
 
   const boardRef = useRef(createInitialBoard());
+  const activePlayersRef = useRef(initialColors);
+  const skipsRef = useRef({ 0: 0, 1: 0, 2: 0, 3: 0 });
   const phaseRef = useRef('roll');
   const turnColorRef = useRef(matchConfig?.currentTurnColor ?? 0);
   const diceValRef = useRef(1);
@@ -157,7 +180,13 @@ export default function GameArena() {
     const fresh = createInitialBoard();
     boardRef.current = fresh;
     setBoard(fresh);
-    const startCol = matchConfig?.currentTurnColor ?? activePlayers[0] ?? 0;
+    activePlayersRef.current = initialColors;
+    setActivePlayers(initialColors);
+    setEliminatedColors([]);
+    const zeroSkips = { 0: 0, 1: 0, 2: 0, 3: 0 };
+    skipsRef.current = zeroSkips;
+    setSkipsMap(zeroSkips);
+    const startCol = matchConfig?.currentTurnColor ?? initialColors[0] ?? 0;
     turnColorRef.current = startCol;
     setCurrentTurnColor(startCol);
     syncPhase('roll');
@@ -169,7 +198,7 @@ export default function GameArena() {
     setDiceFaces({ 0: 6, 1: 6, 2: 6, 3: 6 });
     setStatusMsg(`Match Started! ${COLOR_NAMES[startCol]}'s Turn.`);
     setTimerProgress(100);
-  }, [matchConfig, activePlayers, syncPhase]);
+  }, [matchConfig, initialColors, syncPhase]);
 
   // Confetti Particle System on Win
   useEffect(() => {
@@ -481,7 +510,31 @@ export default function GameArena() {
         setStatusMsg(`${COLOR_NAMES[nextPlayerColor]}'s turn. Roll the dice!`);
       },
 
-      onGameOver: ({ winnerColor, winnerName, prizePot }) => {
+      onTurnSkipped: ({ playerColor, playerName, skips, maxSkips: srvMax }) => {
+        if (gameOverRef.current) return;
+        const limit = srvMax || 3;
+        skipsRef.current = { ...skipsRef.current, [playerColor]: skips };
+        setSkipsMap(skipsRef.current);
+        const msg = `⚠️ ${playerName || COLOR_NAMES[playerColor]} skipped turn (${skips}/${limit})`;
+        setStatusMsg(msg);
+        showToast(msg);
+      },
+
+      onPlayerEliminated: ({ playerColor, playerName, activeColors: nextColors }) => {
+        if (gameOverRef.current) return;
+        setEliminatedColors(prev => (prev.includes(playerColor) ? prev : [...prev, playerColor]));
+        const cleanedBoard = boardRef.current.map(arr => [...arr]);
+        cleanedBoard[playerColor] = [-1, -1, -1, -1];
+        boardRef.current = cleanedBoard;
+        setBoard(cleanedBoard);
+        if (Array.isArray(nextColors)) {
+          activePlayersRef.current = nextColors;
+          setActivePlayers(nextColors);
+        }
+        showToast(`❌ ${playerName || COLOR_NAMES[playerColor]} eliminated (3 skips)!`);
+      },
+
+      onGameOver: ({ winnerColor, winnerName, prizePot, reason }) => {
         gameOverRef.current = true;
         sounds.playWin();
         if (winnerColor === myOnlineColor) {
@@ -490,7 +543,8 @@ export default function GameArena() {
         setWinnerInfo({
           winnerColor,
           winnerName: winnerName || COLOR_NAMES[winnerColor],
-          prizePot: prizePot || matchConfig?.pot || 2000
+          prizePot: prizePot || matchConfig?.pot || 2000,
+          reason: reason || 'completed'
         });
       },
 
@@ -522,22 +576,51 @@ export default function GameArena() {
     showToast
   ]);
 
-  // Turn countdown timer bar (local auto-play on timeout; online server enforces authoritative timeout)
+  // Turn countdown timer bar (15s turn; 3 timeouts/skips eliminates player & awards opponent win)
   useEffect(() => {
     if (winnerInfo || phase === 'rolling' || phase === 'anim') return;
 
-    const intervalMs = isOnline ? 200 : 300;
-    const stepDec = isOnline ? 1.05 : 2;
+    const intervalMs = 200;
+    const stepDec = 1.35; // ~14.8s matching server's 15s timeout
     const iv = setInterval(() => {
       setTimerProgress(prev => {
         const next = prev - stepDec;
         if (next <= 0) {
           clearInterval(iv);
           if (!isOnline) {
-            if (phaseRef.current === 'roll') {
-              performLocalRoll();
-            } else if (phaseRef.current === 'move' && validMovesRef.current.length > 0) {
-              performLocalMove(turnColorRef.current, validMovesRef.current[0]);
+            const timedOutCol = turnColorRef.current;
+            const nextSkips = (skipsRef.current[timedOutCol] || 0) + 1;
+            skipsRef.current = { ...skipsRef.current, [timedOutCol]: nextSkips };
+            setSkipsMap(skipsRef.current);
+
+            if (nextSkips >= maxSkips) {
+              const cleaned = boardRef.current.map(arr => [...arr]);
+              cleaned[timedOutCol] = [-1, -1, -1, -1];
+              boardRef.current = cleaned;
+              setBoard(cleaned);
+              const remaining = activePlayersRef.current.filter(c => c !== timedOutCol);
+              setEliminatedColors(el => (el.includes(timedOutCol) ? el : [...el, timedOutCol]));
+              activePlayersRef.current = remaining;
+              setActivePlayers(remaining);
+              showToast(`❌ ${COLOR_NAMES[timedOutCol]} eliminated after 3 skips!`);
+
+              if (remaining.length <= 1 && remaining[0] !== undefined) {
+                gameOverRef.current = true;
+                sounds.playWin();
+                const pot = matchConfig?.pot || 2000;
+                updateWallet(pot, 0);
+                setWinnerInfo({
+                  winnerColor: remaining[0],
+                  winnerName: playersMap[remaining[0]]?.name || COLOR_NAMES[remaining[0]],
+                  prizePot: pot,
+                  reason: 'opponent_3_skips'
+                });
+              } else {
+                advanceLocalTurn();
+              }
+            } else {
+              showToast(`⚠️ ${COLOR_NAMES[timedOutCol]} skipped turn (${nextSkips}/${maxSkips})`);
+              advanceLocalTurn();
             }
           }
           return 0;
@@ -547,7 +630,7 @@ export default function GameArena() {
     }, intervalMs);
 
     return () => clearInterval(iv);
-  }, [currentTurnColor, phase, winnerInfo, isOnline, performLocalRoll, performLocalMove]);
+  }, [currentTurnColor, phase, winnerInfo, isOnline, maxSkips, matchConfig, playersMap, updateWallet, advanceLocalTurn, showToast]);
 
   const handleDiceClick = (panelColor) => {
     if (winnerInfo || phaseRef.current !== 'roll') return;
@@ -672,7 +755,7 @@ export default function GameArena() {
       <div className="game-arena">
         {/* TOP ROW: RED (0) & GREEN (1) */}
         <div className="players-row top-row">
-          {activePlayers.includes(0) ? (
+          {initialColors.includes(0) ? (
             <PlayerPanel
               color={0}
               playerInfo={playersMap[0]}
@@ -683,13 +766,16 @@ export default function GameArena() {
               diceFace={diceFaces[0]}
               isRolling={rollingColor === 0}
               timerProgress={timerProgress}
+              skipsCount={skipsMap[0] || 0}
+              maxSkips={maxSkips}
+              isEliminated={eliminatedColors.includes(0)}
               reactionEmoji={reactions[0]}
               chatText={chats[0]}
               onDiceClick={() => handleDiceClick(0)}
             />
           ) : <div style={{ flex: 1 }} />}
 
-          {activePlayers.includes(1) ? (
+          {initialColors.includes(1) ? (
             <PlayerPanel
               color={1}
               playerInfo={playersMap[1]}
@@ -700,6 +786,9 @@ export default function GameArena() {
               diceFace={diceFaces[1]}
               isRolling={rollingColor === 1}
               timerProgress={timerProgress}
+              skipsCount={skipsMap[1] || 0}
+              maxSkips={maxSkips}
+              isEliminated={eliminatedColors.includes(1)}
               reactionEmoji={reactions[1]}
               chatText={chats[1]}
               onDiceClick={() => handleDiceClick(1)}
@@ -788,7 +877,7 @@ export default function GameArena() {
 
         {/* BOTTOM ROW: BLUE (3) & YELLOW (2) */}
         <div className="players-row bottom-row">
-          {activePlayers.includes(3) ? (
+          {initialColors.includes(3) ? (
             <PlayerPanel
               color={3}
               playerInfo={playersMap[3]}
@@ -799,13 +888,16 @@ export default function GameArena() {
               diceFace={diceFaces[3]}
               isRolling={rollingColor === 3}
               timerProgress={timerProgress}
+              skipsCount={skipsMap[3] || 0}
+              maxSkips={maxSkips}
+              isEliminated={eliminatedColors.includes(3)}
               reactionEmoji={reactions[3]}
               chatText={chats[3]}
               onDiceClick={() => handleDiceClick(3)}
             />
           ) : <div style={{ flex: 1 }} />}
 
-          {activePlayers.includes(2) ? (
+          {initialColors.includes(2) ? (
             <PlayerPanel
               color={2}
               playerInfo={playersMap[2]}
@@ -816,6 +908,9 @@ export default function GameArena() {
               diceFace={diceFaces[2]}
               isRolling={rollingColor === 2}
               timerProgress={timerProgress}
+              skipsCount={skipsMap[2] || 0}
+              maxSkips={maxSkips}
+              isEliminated={eliminatedColors.includes(2)}
               reactionEmoji={reactions[2]}
               chatText={chats[2]}
               onDiceClick={() => handleDiceClick(2)}
@@ -852,6 +947,11 @@ export default function GameArena() {
             <p className="win-name" style={{ color: C[winnerInfo.winnerColor] }}>
               {winnerInfo.winnerName.toUpperCase()} WINS! 👑
             </p>
+            {winnerInfo.reason === 'opponent_3_skips' && (
+              <p style={{ fontSize: 12, color: '#ffca28', fontWeight: 700, marginTop: -6 }}>
+                Opponent missed 3 turns — Match Forfeited! 🏳️
+              </p>
+            )}
             <div className="win-coins">
               {isOnline && winnerInfo.winnerColor !== myOnlineColor
                 ? 'Better luck next time!'
@@ -862,7 +962,7 @@ export default function GameArena() {
                 className="btn-gold"
                 onClick={() => {
                   sounds.playClick();
-                  startLocalPassAndPlay(activePlayers.length, Math.round((matchConfig?.pot || 2000) / activePlayers.length));
+                  startLocalPassAndPlay(initialColors.length, Math.round((matchConfig?.pot || 2000) / initialColors.length));
                 }}
               >
                 PLAY AGAIN
