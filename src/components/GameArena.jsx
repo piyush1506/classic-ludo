@@ -7,6 +7,7 @@ import {
   getPixelPos, getLegalMoves, createInitialBoard
 } from '../utils/constants';
 import { sounds } from '../utils/audio';
+import { showMatchEndInterstitial } from '../utils/admob';
 import { AvatarPortrait, FlagIcon, CoinSvg } from '../utils/avatars';
 import { fastTap } from '../utils/fastTap';
 
@@ -1019,6 +1020,7 @@ export default function GameArena() {
               className="btn-cancel"
               onClick={() => {
                 sounds.playClick();
+                showMatchEndInterstitial();
                 leaveMatchToLobby();
               }}
             >

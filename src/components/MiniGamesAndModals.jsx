@@ -3,6 +3,7 @@ import { X, Trophy, Disc, Dices, Settings, BookOpen, Bell, Play, Globe, Zap, Shi
 import { useApp } from '../context/AppContext';
 import { SERVER_URL, WHEEL_ITEMS } from '../utils/constants';
 import { sounds } from '../utils/audio';
+import { showRewardedCoinsAd } from '../utils/admob';
 import { AVATAR_LIST, AvatarPortrait, CoinSvg, resolveAvatarId } from '../utils/avatars';
 
 function PassPlayModal() {
@@ -76,6 +77,7 @@ function LuckyWheelModal() {
   const canvasRef = useRef(null);
   const angleRef = useRef(0);
   const [spinning, setSpinning] = useState(false);
+  const [adLoading, setAdLoading] = useState(false);
 
   const drawWheel = useCallback((angle) => {
     const canvas = canvasRef.current;
@@ -171,10 +173,31 @@ function LuckyWheelModal() {
           <canvas ref={canvasRef} id="wheel-canvas" width="280" height="280" />
         </div>
 
-        <button className="btn-gold" disabled={spinning} onClick={handleSpin}>
+        <button className="btn-gold" disabled={spinning || adLoading} onClick={handleSpin}>
           {spinning ? 'SPINNING...' : 'SPIN FOR FREE!'}
         </button>
-        <button className="btn-cancel" onClick={() => { if (!spinning) { sounds.playClick(); setActiveModal(null); } }}>
+        <button
+          className="btn-gold"
+          disabled={spinning || adLoading}
+          style={{ marginTop: 8, background: 'linear-gradient(180deg, #43a047 0%, #1b5e20 100%)', color: '#fff', border: '1px solid #81c784' }}
+          onClick={async () => {
+            if (spinning || adLoading) return;
+            sounds.playClick();
+            setAdLoading(true);
+            const res = await showRewardedCoinsAd();
+            setAdLoading(false);
+            if (res.rewarded) {
+              sounds.playWin();
+              updateWallet(res.coins, res.gems);
+              showToast(`Ad Reward: +${res.coins} Coins & +${res.gems} Gems!`);
+            } else {
+              showToast(res.message || 'Ad not available right now.');
+            }
+          }}
+        >
+          {adLoading ? 'LOADING AD...' : 'WATCH AD (+500 COINS & +2 GEMS)'}
+        </button>
+        <button className="btn-cancel" onClick={() => { if (!spinning && !adLoading) { sounds.playClick(); setActiveModal(null); } }}>
           Close
         </button>
       </div>
