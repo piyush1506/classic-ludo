@@ -3,13 +3,13 @@ import { X, Trophy, Disc, Dices, Settings, BookOpen, Bell, Play, Globe, Zap, Shi
 import { useApp } from '../context/AppContext';
 import { SERVER_URL, WHEEL_ITEMS } from '../utils/constants';
 import { sounds } from '../utils/audio';
-import { showRewardedCoinsAd } from '../utils/admob';
+import { showRewardedCoinsAd, showMatchEndInterstitial } from '../utils/admob';
 import { AVATAR_LIST, AvatarPortrait, CoinSvg, resolveAvatarId } from '../utils/avatars';
 
 function PassPlayModal() {
   const { activeModal, setActiveModal, startLocalPassAndPlay } = useApp();
   const [players, setPlayers] = useState(4);
-  const [bet, setBet] = useState(500);
+  const [bet, setBet] = useState(100);
 
   if (activeModal !== 'passplay') return null;
 
@@ -40,7 +40,7 @@ function PassPlayModal() {
           <div className="modal-section" style={{ marginTop: 12 }}>
             <label>MATCH POT FEE</label>
             <div className="bet-row royal-bet-row">
-              {[500, 1000, 2500].map(amt => (
+              {[100, 250, 500].map(amt => (
                 <button
                   key={amt}
                   className={`bet-chip checkable-pill ${bet === amt ? 'active' : ''}`}
@@ -72,12 +72,25 @@ function PassPlayModal() {
   );
 }
 
+const DAILY_SPIN_LIMIT = 3;
+
+function getTodaySpinCount() {
+  const today = new Date().toDateString();
+  if (localStorage.getItem('lk_spin_date') !== today) {
+    localStorage.setItem('lk_spin_date', today);
+    localStorage.setItem('lk_spin_count', '0');
+    return 0;
+  }
+  return parseInt(localStorage.getItem('lk_spin_count') || '0', 10);
+}
+
 function LuckyWheelModal() {
   const { activeModal, setActiveModal, updateWallet, showToast } = useApp();
   const canvasRef = useRef(null);
   const angleRef = useRef(0);
   const [spinning, setSpinning] = useState(false);
   const [adLoading, setAdLoading] = useState(false);
+  const [spinsUsed, setSpinsUsed] = useState(() => getTodaySpinCount());
 
   const drawWheel = useCallback((angle) => {
     const canvas = canvasRef.current;
@@ -119,14 +132,28 @@ function LuckyWheelModal() {
 
   useEffect(() => {
     if (activeModal === 'spin') {
+      setSpinsUsed(getTodaySpinCount());
       drawWheel(angleRef.current);
     }
   }, [activeModal, drawWheel]);
 
   if (activeModal !== 'spin') return null;
 
+  const spinsLeft = Math.max(0, DAILY_SPIN_LIMIT - spinsUsed);
+
   const handleSpin = () => {
-    if (spinning) return;
+    if (spinning || adLoading) return;
+    const used = getTodaySpinCount();
+    if (used >= DAILY_SPIN_LIMIT) {
+      showToast(`Daily limit reached (${DAILY_SPIN_LIMIT}/${DAILY_SPIN_LIMIT} spins). Watch an ad for +200 Coins!`);
+      return;
+    }
+
+    const nextUsed = used + 1;
+    localStorage.setItem('lk_spin_date', new Date().toDateString());
+    localStorage.setItem('lk_spin_count', String(nextUsed));
+    setSpinsUsed(nextUsed);
+
     setSpinning(true);
     sounds.playClick();
 
@@ -155,6 +182,7 @@ function LuckyWheelModal() {
         sounds.playWin();
         updateWallet(prize.coins, prize.gems);
         showToast(`Lucky Spin Won: ${prize.label}!`);
+        setTimeout(() => showMatchEndInterstitial({ force: true }), 450);
       }
     };
     requestAnimationFrame(animate);
@@ -166,15 +194,17 @@ function LuckyWheelModal() {
         <h2 className="modal-title" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
           <Disc size={22} color="#ffd700" /> LUCKY WHEEL
         </h2>
-        <p className="modal-subtitle">Spin to Win Bonus Coins & Gems!</p>
+        <p className="modal-subtitle">
+          Daily Spins Left: <strong style={{ color: spinsLeft > 0 ? '#00e676' : '#ff8a80' }}>{spinsLeft} / {DAILY_SPIN_LIMIT}</strong>
+        </p>
 
         <div className="wheel-outer">
           <div className="wheel-pointer">▼</div>
           <canvas ref={canvasRef} id="wheel-canvas" width="280" height="280" />
         </div>
 
-        <button className="btn-gold" disabled={spinning || adLoading} onClick={handleSpin}>
-          {spinning ? 'SPINNING...' : 'SPIN FOR FREE!'}
+        <button className="btn-gold" disabled={spinning || adLoading || spinsLeft <= 0} onClick={handleSpin}>
+          {spinning ? 'SPINNING...' : (spinsLeft > 0 ? `SPIN NOW (${spinsLeft} LEFT)` : 'DAILY LIMIT REACHED')}
         </button>
         <button
           className="btn-gold"
@@ -188,14 +218,14 @@ function LuckyWheelModal() {
             setAdLoading(false);
             if (res.rewarded) {
               sounds.playWin();
-              updateWallet(res.coins, res.gems);
-              showToast(`Ad Reward: +${res.coins} Coins & +${res.gems} Gems!`);
+              updateWallet(res.coins, res.gems || 0);
+              showToast(`Ad Reward: +${res.coins} Coins!`);
             } else {
               showToast(res.message || 'Ad not available right now.');
             }
           }}
         >
-          {adLoading ? 'LOADING AD...' : 'WATCH AD (+500 COINS & +2 GEMS)'}
+          {adLoading ? 'LOADING AD...' : 'WATCH AD (+200 COINS)'}
         </button>
         <button className="btn-cancel" onClick={() => { if (!spinning && !adLoading) { sounds.playClick(); setActiveModal(null); } }}>
           Close

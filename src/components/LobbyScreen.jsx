@@ -44,9 +44,9 @@ export default function LobbyScreen() {
       showToast('Daily Gift already claimed today! Spin Lucky Wheel for more!');
     } else {
       localStorage.setItem('lk_daily_gift', today);
-      updateWallet(500, 2);
+      updateWallet(100, 1);
       sounds.playWin();
-      showToast('Daily Gift Claimed: +500 Coins & +2 Gems!');
+      showToast('Daily Gift Claimed: +100 Coins & +1 Gem!');
     }
   };
 

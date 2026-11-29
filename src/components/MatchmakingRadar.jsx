@@ -1,5 +1,5 @@
 import React from 'react';
-import { Clock, Zap, X, Crown, Search } from 'lucide-react';
+import { Clock, X, Crown, Search } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { AvatarPortrait, FlagIcon } from '../utils/avatars';
 
@@ -9,8 +9,6 @@ export default function MatchmakingRadar() {
     roomMaxPlayers,
     mmCountdown,
     mmStatusText,
-    isRoomHost,
-    startWithBotsNow,
     cancelMatchmaking
   } = useApp();
 
@@ -72,16 +70,6 @@ export default function MatchmakingRadar() {
         </div>
 
         <div className="mm-actions-row">
-          {isRoomHost && mmCountdown > 2 && (
-            <button
-              className="btn-start-bots"
-              onClick={startWithBotsNow}
-              style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
-            >
-              <Zap size={15} fill="#fff" /> Play Now (Auto-Fill Open Slots)
-            </button>
-          )}
-
           <button
             className="btn-cancel"
             id="btn-cancel-matchmaking"

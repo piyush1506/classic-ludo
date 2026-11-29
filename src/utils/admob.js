@@ -99,10 +99,11 @@ export async function preloadInterstitial() {
   }
 }
 
-export async function showMatchEndInterstitial() {
+export async function showMatchEndInterstitial(options = {}) {
+  const { force = false } = options;
   if (!isNative()) return false;
   const now = Date.now();
-  if (now - lastInterstitialAt < INTERSTITIAL_COOLDOWN_MS) {
+  if (!force && now - lastInterstitialAt < INTERSTITIAL_COOLDOWN_MS) {
     return false;
   }
 
@@ -147,7 +148,7 @@ export async function showRewardedCoinsAd() {
     });
     const reward = await AdMob.showRewardVideoAd();
     if (reward && (reward.amount > 0 || reward.type)) {
-      return { rewarded: true, coins: 500, gems: 2 };
+      return { rewarded: true, coins: 200, gems: 0 };
     }
     return { rewarded: false, message: 'Watch the full video to earn rewards.' };
   } catch (err) {

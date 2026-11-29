@@ -55,6 +55,7 @@ html, body {
 #lobby-screen {
   background: radial-gradient(ellipse at 50% 28%, #1a3f9c 0%, #0d2159 55%, #061030 100%);
   position: relative;
+  padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
 }
 
 .royal-bg-swoosh {
@@ -98,7 +99,7 @@ html, body {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 10px 12px;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 12px 10px;
   background: linear-gradient(180deg, rgba(6, 15, 45, 0.96), rgba(10, 24, 68, 0.92));
   border-bottom: 1.5px solid rgba(255, 215, 0, 0.45);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
@@ -278,7 +279,7 @@ html, body {
 
 @media (max-width: 480px) {
   .lobby-header {
-    padding: 8px 10px;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 10px 8px;
   }
   #btn-notify, #btn-trophy {
     display: none;
@@ -581,7 +582,7 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 12px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 8px;
   background: rgba(0, 0, 0, 0.4);
   border-bottom: 2px solid rgba(255, 215, 0, 0.3);
 }

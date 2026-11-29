@@ -23,10 +23,10 @@ export default function OnlineModal() {
 
   const [tab, setTab] = useState('quick');
   const [quickPlayers, setQuickPlayers] = useState(4);
-  const [quickBet, setQuickBet] = useState(500);
+  const [quickBet, setQuickBet] = useState(100);
 
   const [createPlayers, setCreatePlayers] = useState(4);
-  const [createBet, setCreateBet] = useState(500);
+  const [createBet, setCreateBet] = useState(100);
   const [createdLobby, setCreatedLobby] = useState(false);
 
   const [joinCode, setJoinCode] = useState('');
@@ -152,7 +152,7 @@ export default function OnlineModal() {
                   <CoinSvg size={13} /> Entry Fee:
                 </label>
                 <div className="bet-row royal-bet-row">
-                  {[500, 1000, 2500].map((amt) => (
+                  {[100, 250, 500].map((amt) => (
                     <button
                       key={amt}
                       className={`bet-chip checkable-pill ${quickBet === amt ? 'active' : ''}`}
@@ -212,7 +212,7 @@ export default function OnlineModal() {
                       <CoinSvg size={13} /> Entry Fee:
                     </label>
                     <div className="bet-row royal-bet-row">
-                      {[500, 1000, 2500].map((amt) => (
+                      {[100, 250, 500].map((amt) => (
                         <button
                           key={amt}
                           className={`bet-chip checkable-pill ${createBet === amt ? 'active' : ''}`}

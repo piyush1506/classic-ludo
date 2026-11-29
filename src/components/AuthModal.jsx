@@ -134,7 +134,7 @@ export default function AuthModal() {
       </button>
 
       <div className="google-bonus-chip" style={{ marginTop: 10 }}>
-        <Gift size={14} /> <strong>+5,000 Bonus Coins</strong> on Google Sign-In!
+        <Gift size={14} /> <strong>+500 Bonus Coins</strong> on Google Sign-In!
       </div>
 
       {googleMsg && (

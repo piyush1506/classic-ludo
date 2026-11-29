@@ -44,14 +44,14 @@ export const DICE_DOT_LAYOUT = {
 };
 
 export const WHEEL_ITEMS = [
-  { label: '100 Coins', color: '#e53935', coins: 100, gems: 0 },
-  { label: '500 Coins', color: '#1e88e5', coins: 500, gems: 0 },
-  { label: '2 Gems', color: '#8e24aa', coins: 0, gems: 2 },
-  { label: '1,000 Coins', color: '#43a047', coins: 1000, gems: 0 },
-  { label: '5 Gems', color: '#f57c00', coins: 0, gems: 5 },
-  { label: '2,500 Coins', color: '#d32f2f', coins: 2500, gems: 0 },
-  { label: '5,000 Coins', color: '#ffd600', coins: 5000, gems: 0 },
-  { label: '10 Gems', color: '#00b0ff', coins: 0, gems: 10 }
+  { label: '25 Coins', color: '#e53935', coins: 25, gems: 0 },
+  { label: '50 Coins', color: '#1e88e5', coins: 50, gems: 0 },
+  { label: '1 Gem', color: '#8e24aa', coins: 0, gems: 1 },
+  { label: '100 Coins', color: '#43a047', coins: 100, gems: 0 },
+  { label: '75 Coins', color: '#f57c00', coins: 75, gems: 0 },
+  { label: '150 Coins', color: '#d32f2f', coins: 150, gems: 0 },
+  { label: '200 Coins', color: '#ffd600', coins: 200, gems: 0 },
+  { label: '2 Gems', color: '#00b0ff', coins: 0, gems: 2 }
 ];
 
 export const QUICK_CHATS = [

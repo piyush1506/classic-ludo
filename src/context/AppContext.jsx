@@ -13,7 +13,7 @@ export function AppProvider({ children }) {
   const [user, setUser] = useState(() => ({
     id: localStorage.getItem('lk_user_id') || localStorage.getItem('lk_guest_id') || 'guest_local',
     username: localStorage.getItem('lk_name') || 'Guest 3417',
-    coins: parseInt(localStorage.getItem('lk_coins') || '10000', 10),
+    coins: parseInt(localStorage.getItem('lk_coins') || '500', 10),
     gems: parseInt(localStorage.getItem('lk_gems') || '50', 10),
     level: 1,
     avatar: localStorage.getItem('lk_avatar') || '👑',
@@ -58,7 +58,7 @@ export function AppProvider({ children }) {
       gems: typeof u.gems === 'number' ? u.gems : prev.gems
     }));
     localStorage.setItem('lk_name', u.username || 'Player');
-    localStorage.setItem('lk_coins', String(u.coins ?? 10000));
+    localStorage.setItem('lk_coins', String(u.coins ?? 500));
     localStorage.setItem('lk_gems', String(u.gems ?? 50));
     if (u.avatar) localStorage.setItem('lk_avatar', u.avatar);
     if (u.id) localStorage.setItem('lk_user_id', u.id);
@@ -163,7 +163,7 @@ export function AppProvider({ children }) {
           persistLocalUser({
             id: fallbackId,
             username: savedName,
-            coins: parseInt(localStorage.getItem('lk_coins') || '10000', 10),
+            coins: parseInt(localStorage.getItem('lk_coins') || '500', 10),
             gems: parseInt(localStorage.getItem('lk_gems') || '50', 10),
             level: 1,
             avatar: '👑',
@@ -503,8 +503,8 @@ export function AppProvider({ children }) {
     persistLocalUser({
       id: existingGuestId || 'guest_local',
       username: 'Guest ' + Math.floor(1000 + Math.random() * 9000),
-      coins: 10000,
-      gems: 50,
+      coins: 500,
+      gems: 10,
       avatar: '👑',
       authProvider: 'guest'
     }, null);

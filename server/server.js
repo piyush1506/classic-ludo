@@ -123,8 +123,8 @@ app.post('/api/auth/register', async (req, res) => {
     passwordHash: hashPassword(password, salt),
     salt,
     token,
-    coins: 10000,
-    gems: 50,
+    coins: 500,
+    gems: 10,
     level: 1,
     stats: { matches: 0, wins: 0, trophies: 100 },
     createdAt: new Date().toISOString()
@@ -228,8 +228,8 @@ app.post('/api/auth/google', async (req, res) => {
       googleId: googleId || null,
       authProvider: 'google',
       token: generateToken(),
-      coins: 15000,
-      gems: 100,
+      coins: 1000,
+      gems: 20,
       level: 1,
       stats: { matches: 0, wins: 0, trophies: 150 },
       createdAt: new Date().toISOString()
@@ -265,8 +265,8 @@ app.post('/api/auth/guest', async (req, res) => {
       pictureUrl: null,
       authProvider: 'guest',
       token: generateToken(),
-      coins: 10000,
-      gems: 50,
+      coins: 500,
+      gems: 10,
       level: 1,
       stats: { matches: 0, wins: 0, trophies: 50 },
       createdAt: new Date().toISOString()
