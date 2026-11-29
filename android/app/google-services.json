@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "357216746485",
+    "project_id": "ludo-3132e",
+    "storage_bucket": "ludo-3132e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:357216746485:android:adef8737f6d1752f88bebc",
+        "android_client_info": {
+          "package_name": "com.banji.ludo"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "357216746485-e4881vf4gboeh6gdq7672qnp19oci39j.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.banji.ludo",
+            "certificate_hash": "581f8ab1ae844311ebd7996c78619baa162774d0"
+          }
+        },
+        {
+          "client_id": "357216746485-t23gkunoauhque1upmqilbo842idpo4i.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDjS9Qh6Pe6TVgnqNfQB8p59qZdERpszQQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "357216746485-t23gkunoauhque1upmqilbo842idpo4i.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

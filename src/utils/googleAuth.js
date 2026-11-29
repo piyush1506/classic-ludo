@@ -8,7 +8,7 @@ import { SocialLogin } from '@capgo/capacitor-social-login';
  */
 export const GOOGLE_WEB_CLIENT_ID =
   (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID) ||
-  '';
+  '357216746485-t23gkunoauhque1upmqilbo842idpo4i.apps.googleusercontent.com';
 
 let initialized = false;
 
