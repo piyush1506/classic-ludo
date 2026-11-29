@@ -8,6 +8,7 @@ import {
 } from '../utils/constants';
 import { sounds } from '../utils/audio';
 import { AvatarPortrait, FlagIcon, CoinSvg } from '../utils/avatars';
+import { fastTap } from '../utils/fastTap';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -141,7 +142,7 @@ const PlayerPanel = React.memo(function PlayerPanel({
   );
 
   const diceNode = (
-    <div className="p-dice-box" onClick={onDiceClick}>
+    <div className="p-dice-box" {...fastTap(() => onDiceClick(color))}>
       <MiniDice val={diceFace} isRolling={isRolling} />
     </div>
   );
@@ -239,10 +240,23 @@ export default function GameArena() {
   const gameOverRef = useRef(false);
   const confettiCanvasRef = useRef(null);
   const confettiReqRef = useRef(null);
+  const localDiceSpinRef = useRef(null);
+  const localDiceSpinTimeoutRef = useRef(null);
 
   const syncPhase = useCallback((p) => {
     phaseRef.current = p;
     setPhase(p);
+  }, []);
+
+  const stopLocalDiceSpin = useCallback(() => {
+    if (localDiceSpinRef.current) {
+      clearInterval(localDiceSpinRef.current);
+      localDiceSpinRef.current = null;
+    }
+    if (localDiceSpinTimeoutRef.current) {
+      clearTimeout(localDiceSpinTimeoutRef.current);
+      localDiceSpinTimeoutRef.current = null;
+    }
   }, []);
 
   // Reset board when a new match starts
@@ -269,6 +283,9 @@ export default function GameArena() {
     setStatusMsg(`Match Started! ${COLOR_NAMES[startCol]}'s Turn.`);
     setTurnSeq(n => n + 1);
   }, [matchConfig, initialColors, syncPhase]);
+
+  // Clean up an in-flight optimistic dice spin when leaving the arena.
+  useEffect(() => () => stopLocalDiceSpin(), [stopLocalDiceSpin]);
 
   // Confetti Particle System on Win
   useEffect(() => {
@@ -504,13 +521,15 @@ export default function GameArena() {
     registerGameHandlers({
       onDiceRolled: async ({ playerColor, diceVal: rolledVal }) => {
         if (gameOverRef.current) return;
+        const wasLocalSpin = localDiceSpinRef.current !== null;
+        stopLocalDiceSpin();
         turnColorRef.current = playerColor;
         setCurrentTurnColor(playerColor);
         syncPhase('rolling');
         setRollingColor(playerColor);
-        sounds.playDiceRoll();
+        if (!wasLocalSpin) sounds.playDiceRoll();
 
-        for (let r = 0; r < 4; r++) {
+        for (let r = 0; r < (wasLocalSpin ? 1 : 4); r++) {
           setDiceFaces(prev => ({ ...prev, [playerColor]: 1 + Math.floor(Math.random() * 6) }));
           await sleep(38);
         }
@@ -638,6 +657,7 @@ export default function GameArena() {
     socketRef,
     registerGameHandlers,
     syncPhase,
+    stopLocalDiceSpin,
     animateTokenMove,
     updateWallet,
     matchConfig,
@@ -690,21 +710,37 @@ export default function GameArena() {
     return () => clearTimeout(timeout);
   }, [currentTurnColor, phase, turnSeq, winnerInfo, isOnline, maxSkips, matchConfig, playersMap, updateWallet, advanceLocalTurn, showToast]);
 
-  const handleDiceClick = (panelColor) => {
+  const handleDiceClick = useCallback((panelColor) => {
     if (winnerInfo || phaseRef.current !== 'roll') return;
     if (panelColor !== turnColorRef.current) return;
 
     if (isOnline) {
       if (panelColor !== myOnlineColor) return;
       if (socketRef.current) {
+        if (localDiceSpinRef.current) return; // already waiting for the server
+        // Give instant feedback: spin locally while the server confirms the roll.
+        // The authoritative value replaces this as soon as `dice_rolled` arrives.
+        stopLocalDiceSpin();
+        setRollingColor(myOnlineColor);
+        sounds.playDiceRoll();
+        localDiceSpinRef.current = setInterval(() => {
+          setDiceFaces(prev => ({
+            ...prev,
+            [myOnlineColor]: 1 + Math.floor(Math.random() * 6)
+          }));
+        }, 45);
+        localDiceSpinTimeoutRef.current = setTimeout(() => {
+          stopLocalDiceSpin();
+          if (phaseRef.current === 'roll') setRollingColor(null);
+        }, 1500);
         socketRef.current.emit('roll_dice', { playerColor: myOnlineColor });
       }
     } else {
       performLocalRoll();
     }
-  };
+  }, [winnerInfo, isOnline, myOnlineColor, socketRef, performLocalRoll, stopLocalDiceSpin]);
 
-  const handleTokenClick = (pColor, tokenIndex) => {
+  const handleTokenClick = useCallback((pColor, tokenIndex) => {
     if (winnerInfo || phaseRef.current !== 'move') return;
     if (pColor !== turnColorRef.current) return;
     if (!validMovesRef.current.includes(tokenIndex)) return;
@@ -721,7 +757,7 @@ export default function GameArena() {
     } else {
       performLocalMove(pColor, tokenIndex);
     }
-  };
+  }, [winnerInfo, isOnline, myOnlineColor, socketRef, performLocalMove]);
 
   const sendEmoji = (emoji) => {
     const myCol = isOnline ? myOnlineColor : currentTurnColor;
@@ -794,7 +830,7 @@ export default function GameArena() {
     <div id="game-screen" className="screen active">
       {/* Top Game Bar */}
       <div className="game-header">
-        <button className="game-nav-btn" onClick={handleExit} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+        <button className="game-nav-btn" {...fastTap(handleExit)} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
           <ArrowLeft size={14} /> Exit
         </button>
         <div className="pot-badge">
@@ -803,7 +839,7 @@ export default function GameArena() {
             <CoinSvg size={14} /> {(matchConfig?.pot || 2000).toLocaleString()}
           </span>
         </div>
-        <button className="game-nav-btn" onClick={toggleSound} aria-label="Toggle Sound">
+        <button className="game-nav-btn" {...fastTap(toggleSound)} aria-label="Toggle Sound">
           {soundOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
         </button>
       </div>
@@ -834,7 +870,7 @@ export default function GameArena() {
               isEliminated={eliminatedColors.includes(0)}
               reactionEmoji={reactions[0]}
               chatText={chats[0]}
-              onDiceClick={() => handleDiceClick(0)}
+              onDiceClick={handleDiceClick}
             />
           ) : <div style={{ flex: 1 }} />}
 
@@ -855,7 +891,7 @@ export default function GameArena() {
               isEliminated={eliminatedColors.includes(1)}
               reactionEmoji={reactions[1]}
               chatText={chats[1]}
-              onDiceClick={() => handleDiceClick(1)}
+              onDiceClick={handleDiceClick}
             />
           ) : <div style={{ flex: 1 }} />}
         </div>
@@ -876,7 +912,7 @@ export default function GameArena() {
                   top: tok.top,
                   transform: `translate(-50%, -60%) scale(${tok.scale})`
                 }}
-                onClick={() => handleTokenClick(tok.p, tok.i)}
+                {...fastTap(() => handleTokenClick(tok.p, tok.i))}
               />
             ))}
           </div>
@@ -901,7 +937,7 @@ export default function GameArena() {
               isEliminated={eliminatedColors.includes(3)}
               reactionEmoji={reactions[3]}
               chatText={chats[3]}
-              onDiceClick={() => handleDiceClick(3)}
+              onDiceClick={handleDiceClick}
             />
           ) : <div style={{ flex: 1 }} />}
 
@@ -922,7 +958,7 @@ export default function GameArena() {
               isEliminated={eliminatedColors.includes(2)}
               reactionEmoji={reactions[2]}
               chatText={chats[2]}
-              onDiceClick={() => handleDiceClick(2)}
+              onDiceClick={handleDiceClick}
             />
           ) : <div style={{ flex: 1 }} />}
         </div>

@@ -104,11 +104,18 @@ export function AppProvider({ children }) {
       const res = await fetch(`${SERVER_URL}/api/stats`);
       const data = await res.json();
       if (data.success) {
-        setOnlineStats({
+        const next = {
           onlineSockets: Math.max(1, data.onlineSockets || 1),
           waitingRooms: data.waitingRooms || 0,
           activeMatches: data.activeMatches || 0
-        });
+        };
+        // Keep the same object when nothing changed so the whole app tree
+        // doesn't re-render every 15 seconds while the player is tapping.
+        setOnlineStats(prev => (
+          prev.onlineSockets === next.onlineSockets &&
+          prev.waitingRooms === next.waitingRooms &&
+          prev.activeMatches === next.activeMatches
+        ) ? prev : next);
       }
     } catch {
       // Ignore stats error offline
@@ -208,7 +215,9 @@ export function AppProvider({ children }) {
       if (!s.connected) return;
       const t0 = performance.now();
       s.emit('ping_check', () => {
-        setPingMs(Math.round(performance.now() - t0));
+        const next = Math.round(performance.now() - t0);
+        // Avoid a full app re-render when the ping reading barely moved.
+        setPingMs(prev => (prev !== null && Math.abs(prev - next) < 10 ? prev : next));
       });
     };
 

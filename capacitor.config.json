@@ -1,5 +1,8 @@
 {
   "appId": "com.banji.ludo",
   "appName": "Ludo Classic",
-  "webDir": "www"
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#081432"
+  }
 }

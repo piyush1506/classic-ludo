@@ -6,6 +6,16 @@ import {
 import { useApp } from '../context/AppContext';
 import { sounds } from '../utils/audio';
 import { AvatarPortrait, FlagIcon, CoinSvg, GemSvg } from '../utils/avatars';
+import { fastTap } from '../utils/fastTap';
+
+// Warm the socket only when the browser is idle, after the modal has painted.
+function warmSocketAfterPaint(ensureSocket) {
+  if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+    window.requestIdleCallback(() => ensureSocket(), { timeout: 800 });
+  } else {
+    setTimeout(() => ensureSocket(), 250);
+  }
+}
 
 export default function LobbyScreen() {
   const {
@@ -77,10 +87,10 @@ export default function LobbyScreen() {
         <div
           className="user-profile"
           id="btn-profile"
-          onClick={() => {
-            sounds.playClick();
+          {...fastTap(() => {
             setActiveModal('auth');
-          }}
+            sounds.playClick();
+          })}
         >
           <div className="avatar-ring">
             <div className="avatar-img-wrap">
@@ -106,10 +116,10 @@ export default function LobbyScreen() {
               <button
                 className="add-curr-btn"
                 title="Earn Free Coins"
-                onClick={() => {
-                  sounds.playClick();
+                {...fastTap(() => {
                   setActiveModal('spin');
-                }}
+                  sounds.playClick();
+                })}
               >
                 +
               </button>
@@ -120,10 +130,10 @@ export default function LobbyScreen() {
               <button
                 className="add-curr-btn"
                 title="Earn Gems"
-                onClick={() => {
-                  sounds.playClick();
+                {...fastTap(() => {
                   setActiveModal('spin');
-                }}
+                  sounds.playClick();
+                })}
               >
                 +
               </button>
@@ -135,26 +145,26 @@ export default function LobbyScreen() {
               className="icon-btn-royal has-badge"
               id="btn-notify"
               aria-label="Notifications"
-              onClick={() => {
-                sounds.playClick();
+              {...fastTap(() => {
                 setHasUnreadNotify(false);
                 setActiveModal('notify');
-              }}
+                sounds.playClick();
+              })}
             >
               <Bell size={15} color="#ffd54f" />
               {hasUnreadNotify && <span className="red-dot-badge" />}
             </button>
-            <button className="icon-btn-royal" id="btn-gift" aria-label="Daily Gift" onClick={handleDailyGift}>
+            <button className="icon-btn-royal" id="btn-gift" aria-label="Daily Gift" {...fastTap(handleDailyGift)}>
               <Gift size={15} color="#ff80ab" />
             </button>
             <button
               className="icon-btn-royal"
               id="btn-trophy"
               aria-label="Leaderboard"
-              onClick={() => {
-                sounds.playClick();
+              {...fastTap(() => {
                 setActiveModal('leaderboard');
-              }}
+                sounds.playClick();
+              })}
             >
               <Trophy size={15} color="#ffd54f" />
             </button>
@@ -162,10 +172,10 @@ export default function LobbyScreen() {
               className="icon-btn-royal"
               id="btn-settings"
               aria-label="Settings"
-              onClick={() => {
-                sounds.playClick();
+              {...fastTap(() => {
                 setActiveModal('settings');
-              }}
+                sounds.playClick();
+              })}
             >
               <Settings size={15} color="#b3e5fc" />
             </button>
@@ -210,11 +220,11 @@ export default function LobbyScreen() {
         <button
           className="mode-card card-online featured-card"
           id="btn-mode-online"
-          onClick={() => {
+          {...fastTap(() => {
             setActiveModal('online');
             sounds.playClick();
-            setTimeout(() => ensureSocket(), 0);
-          }}
+            warmSocketAfterPaint(ensureSocket);
+          })}
         >
           <div className="hot-ribbon" style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
             <Flame size={10} /> HOT
@@ -232,10 +242,10 @@ export default function LobbyScreen() {
         <button
           className="mode-card card-local"
           id="btn-mode-local"
-          onClick={() => {
-            sounds.playClick();
+          {...fastTap(() => {
             setActiveModal('passplay');
-          }}
+            sounds.playClick();
+          })}
         >
           <div className="card-icon-circle">
             <Users size={24} color="#fff" />
@@ -251,10 +261,10 @@ export default function LobbyScreen() {
           <button
             className="mini-card card-spin"
             id="btn-mode-spin"
-            onClick={() => {
-              sounds.playClick();
+            {...fastTap(() => {
               setActiveModal('spin');
-            }}
+              sounds.playClick();
+            })}
           >
             <Disc size={19} color="#ffd54f" />
             <span className="mini-label">Lucky Wheel</span>
@@ -262,10 +272,10 @@ export default function LobbyScreen() {
           <button
             className="mini-card card-seven"
             id="btn-mode-seven"
-            onClick={() => {
-              sounds.playClick();
+            {...fastTap(() => {
               setActiveModal('seven');
-            }}
+              sounds.playClick();
+            })}
           >
             <Dices size={19} color="#fff" />
             <span className="mini-label">7 Up 7 Down</span>
@@ -273,16 +283,16 @@ export default function LobbyScreen() {
         </div>
 
         <footer className="lobby-footer">
-          <button className="footer-btn" id="btn-sound-toggle" onClick={handleToggleSound} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <button className="footer-btn" id="btn-sound-toggle" {...fastTap(handleToggleSound)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             {soundOn ? <Volume2 size={15} /> : <VolumeX size={15} />}
             <span>{soundOn ? 'Sound: ON' : 'Sound: OFF'}</span>
           </button>
           <button
             className="footer-btn"
-            onClick={() => {
-              sounds.playClick();
+            {...fastTap(() => {
               setActiveModal('leaderboard');
-            }}
+              sounds.playClick();
+            })}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
           >
             <Trophy size={15} color="#ffd54f" />
@@ -291,10 +301,10 @@ export default function LobbyScreen() {
           <button
             className="footer-btn"
             id="btn-rules"
-            onClick={() => {
-              sounds.playClick();
+            {...fastTap(() => {
               setActiveModal('rules');
-            }}
+              sounds.playClick();
+            })}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
           >
             <BookOpen size={15} />

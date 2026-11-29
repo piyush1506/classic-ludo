@@ -5,11 +5,18 @@ class SoundManager {
     this.soundEnabled = localStorage.getItem('lk_sound') !== 'false';
     this.vibEnabled = localStorage.getItem('lk_vib') !== 'false';
 
-    // Pre-warm AudioContext lazily on first user gesture so button clicks never stall
+    // Pre-warm AudioContext lazily on first user gesture. Creating it inside the
+    // gesture handler itself can add 50-150ms to the very first tap on Android,
+    // so defer the setup until the browser is idle.
     if (typeof window !== 'undefined') {
       const unlock = () => {
-        this.init();
         window.removeEventListener('pointerdown', unlock, true);
+        const warm = () => this.init();
+        if ('requestIdleCallback' in window) {
+          window.requestIdleCallback(warm, { timeout: 600 });
+        } else {
+          setTimeout(warm, 180);
+        }
       };
       window.addEventListener('pointerdown', unlock, { capture: true, passive: true });
     }

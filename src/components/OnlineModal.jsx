@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 import { C } from '../utils/constants';
 import { sounds } from '../utils/audio';
 import { CoinSvg, FlagIcon } from '../utils/avatars';
+import { fastTap } from '../utils/fastTap';
 
 export default function OnlineModal() {
   const {
@@ -82,7 +83,7 @@ export default function OnlineModal() {
   return (
     <div id="modal-online" className="modal-overlay active">
       <div className="modal-card royal-modal-card">
-        <button className="modal-close-x" aria-label="Close" onClick={handleClose}>
+        <button className="modal-close-x" aria-label="Close" {...fastTap(handleClose)}>
           <X size={15} />
         </button>
 
@@ -99,21 +100,21 @@ export default function OnlineModal() {
         <div className="seg-ctrl royal-tabs" id="online-tabs">
           <button
             className={`seg-btn ${tab === 'quick' ? 'active' : ''}`}
-            onClick={() => { sounds.playClick(); setTab('quick'); }}
+            {...fastTap(() => { setTab('quick'); sounds.playClick(); })}
             style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
           >
             <Rocket size={13} /> Quick Match
           </button>
           <button
             className={`seg-btn ${tab === 'create' ? 'active' : ''}`}
-            onClick={() => { sounds.playClick(); setTab('create'); }}
+            {...fastTap(() => { setTab('create'); sounds.playClick(); })}
             style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
           >
             <Users size={13} /> Create Room
           </button>
           <button
             className={`seg-btn ${tab === 'join' ? 'active' : ''}`}
-            onClick={() => { sounds.playClick(); setTab('join'); }}
+            {...fastTap(() => { setTab('join'); sounds.playClick(); })}
             style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
           >
             <Link2 size={13} /> Join Room
@@ -137,7 +138,7 @@ export default function OnlineModal() {
                     <button
                       key={val}
                       className={`seg-btn checkable-pill ${quickPlayers === val ? 'active' : ''}`}
-                      onClick={() => { sounds.playClick(); setQuickPlayers(val); }}
+                      {...fastTap(() => { setQuickPlayers(val); sounds.playClick(); })}
                     >
                       <Users size={12} /> {val} Players
                       <span className="check-badge">✓</span>
@@ -155,7 +156,7 @@ export default function OnlineModal() {
                     <button
                       key={amt}
                       className={`bet-chip checkable-pill ${quickBet === amt ? 'active' : ''}`}
-                      onClick={() => { sounds.playClick(); setQuickBet(amt); }}
+                      {...fastTap(() => { setQuickBet(amt); sounds.playClick(); })}
                     >
                       <CoinSvg size={13} /> {amt.toLocaleString()}
                       <span className="check-badge">✓</span>
@@ -168,10 +169,10 @@ export default function OnlineModal() {
             <button
               className="btn-gold royal-cta-pill"
               id="btn-start-quick"
-              onClick={() => {
-                sounds.playClick();
+              {...fastTap(() => {
                 startQuickMatch(quickPlayers, quickBet);
-              }}
+                sounds.playClick();
+              })}
             >
               <span className="cta-play-circle"><Play size={11} fill="#ffd54f" color="#ffd54f" /></span>
               FIND MATCH NOW

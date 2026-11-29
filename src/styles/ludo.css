@@ -41,7 +41,7 @@ html, body {
   flex-direction: column;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.25s ease;
+  transition: opacity 0.15s ease;
   overflow-y: auto;
   overflow-x: hidden;
 }
@@ -390,8 +390,7 @@ html, body {
 }
 
 .mode-card:active {
-  transform: translateY(3px);
-  box-shadow: 0 2px 0 rgba(0,0,0,0.45), 0 5px 10px rgba(0,0,0,0.5);
+  transform: translateY(2px) scale(0.97);
 }
 
 .card-online {
@@ -751,7 +750,7 @@ html, body {
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  transition: all 0.3s ease;
+  transition: transform 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
 }
 
 .mm-slot.ready {
@@ -872,6 +871,7 @@ html, body {
 }
 
 .player-panel {
+  position: relative;
   display: flex;
   flex-direction: column;
   padding: 4px 6px;
@@ -885,13 +885,24 @@ html, body {
 .player-panel.active-turn {
   background: rgba(0, 0, 0, 0.7);
   border-color: #00e676;
-  box-shadow: 0 0 12px #00e676;
-  animation: turnPulse 1.2s infinite alternate;
 }
 
-@keyframes turnPulse {
-  from { box-shadow: 0 0 6px #00e676; }
-  to { box-shadow: 0 0 16px #00e676, inset 0 0 8px rgba(0, 230, 118, 0.3); }
+/* Pulse an overlay's opacity instead of animating box-shadow. Opacity is
+   composited by the GPU, so the active panel no longer repaints itself and
+   the board every frame while the player is trying to tap. */
+.player-panel.active-turn::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 14px #00e676, inset 0 0 8px rgba(0, 230, 118, 0.28);
+  animation: turnGlow 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes turnGlow {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
 }
 
 .reaction-bubble {
@@ -1015,6 +1026,7 @@ html, body {
   cursor: pointer;
   flex-shrink: 0;
   position: relative;
+  transition: transform 0.08s ease, border-color 0.12s ease, box-shadow 0.12s ease;
 }
 
 .player-panel.active-turn .p-dice-box {
@@ -1336,8 +1348,7 @@ html, body {
 }
 
 .btn-gold:active {
-  transform: translateY(3px);
-  box-shadow: 0 1px 0 #733c00, 0 4px 8px rgba(0, 0, 0, 0.5);
+  transform: translateY(2px) scale(0.97);
 }
 
 .btn-cancel {
@@ -1740,7 +1751,7 @@ html, body {
   font-size: 12px;
   font-weight: 800;
   color: #d0e2ff;
-  transition: all 0.15s ease;
+  transition: transform 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
 }
 
 .royal-tabs .seg-btn.active {
@@ -2173,6 +2184,31 @@ button,
 .user-profile {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.mode-card,
+.mini-card,
+.btn-gold,
+.seg-btn,
+.bet-chip,
+.footer-btn,
+.game-nav-btn,
+.icon-btn-royal,
+.modal-close-x,
+.btn-close-pill,
+.p-dice-box {
+  will-change: transform;
+  contain: layout style;
+}
+
+.modal-overlay {
+  will-change: opacity;
+}
+
+.modal-card {
+  contain: layout style;
 }
 
 .mode-card:active,
@@ -2187,7 +2223,39 @@ button,
 .btn-close-pill:active,
 .p-dice-box:active {
   transform: scale(0.96);
-  transition: transform 0.04s linear;
+}
+
+/* Instant press feedback: the pressed state must land on touch-down, not after
+   the click event. Zero-duration transition-in keeps it immediate while the
+   release still eases back through each element's base transition. */
+.mode-card:active,
+.mini-card:active,
+.btn-gold:active,
+.seg-btn:active,
+.bet-chip:active,
+.footer-btn:active,
+.game-nav-btn:active,
+.icon-btn-royal:active,
+.modal-close-x:active,
+.btn-close-pill:active,
+.quick-chat-chip:active,
+.emoji-btn:active,
+.seven-box:active,
+.chip-btn:active,
+.p-dice-box:active {
+  transition-duration: 0s !important;
+}
+
+/* Tokens keep their inline translate transform, so use brightness for the
+   press feedback instead of overriding transform. */
+.t:active {
+  filter: brightness(1.35) saturate(1.15);
+}
+
+/* The bouncing dice animation would otherwise override the :active scale. */
+.player-panel.active-turn .p-dice-box:active {
+  animation: none;
+  transform: scale(0.9);
 }
 
 /* Pure CSS GPU-friendly turn ring countdown (zero JS per-tick re-renders) */
