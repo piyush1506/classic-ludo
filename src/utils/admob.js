@@ -12,10 +12,10 @@ import {
  * android/app/src/main/AndroidManifest.xml.
  */
 export const ADMOB_CONFIG = {
-  isTesting: true,
-  bannerId: 'ca-app-pub-3940256099942544/6300978111',
-  interstitialId: 'ca-app-pub-3940256099942544/1033173712',
-  rewardedId: 'ca-app-pub-3940256099942544/5224354917',
+  isTesting: false,
+  bannerId: 'ca-app-pub-1619071193381292/6314822323',
+  interstitialId: 'ca-app-pub-1619071193381292/9907804162',
+  rewardedId: 'ca-app-pub-1619071193381292/9212448408',
 };
 
 let initialized = false;
