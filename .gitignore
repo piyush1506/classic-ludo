@@ -12,6 +12,10 @@ android/local.properties
 local.properties
 *.apk
 *.aab
+*.jks
+*.keystore
+keystore.properties
+android/keystore.properties
 
 # Archives & Temporary
 ludo-game.zip
