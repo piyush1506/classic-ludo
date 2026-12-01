@@ -55,6 +55,17 @@ if (activeStaticPath) {
   app.use(express.static(activeStaticPath));
 }
 
+app.get('/privacy-policy', (req, res) => {
+  const candidates = [
+    path.join(__dirname, '..', 'public', 'privacy-policy.html'),
+    path.join(__dirname, '..', 'www', 'privacy-policy.html'),
+    path.join(__dirname, 'www', 'privacy-policy.html')
+  ];
+  const found = candidates.find(p => fs.existsSync(p));
+  if (found) return res.sendFile(found);
+  return res.status(404).send('Privacy policy not found');
+});
+
 // ================= PERSISTENT CLOUD DATABASE (POSTGRESQL + LOCAL FALLBACK) =================
 const db = require('./db');
 
