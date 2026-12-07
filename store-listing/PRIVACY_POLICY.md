@@ -8,7 +8,7 @@ This Privacy Policy explains how **Classic Ludo** ("the App", "we", "our", or "u
 
 ## 1. Information We Collect
 - **Account & Profile Data:** If you create a manual account or sign in with Google, we collect your chosen username/display name, optional email address, Google account identifier (when using Google Sign-In), profile picture URL (if provided by Google), and avatar selection.
-- **Guest Mode & Local Preferences:** If you play as a Guest or in local offline mode ("Play With Friends"), your display name, virtual coin/gem balances, sound settings, and daily gift/spin limits are stored locally on your device (and optionally synced with a guest token to our server).
+- **Guest Mode & Local Preferences:** If you play as a Guest or in local offline mode ("Play With Friends"), your display name, virtual coin/gem balances, sound settings, and daily gift limits are stored locally on your device (and optionally synced with a guest token to our server).
 - **Gameplay & Matchmaking Data:** During online matches and private room sessions, our server processes room codes, player turn actions, match outcomes, wins/trophies stats, and predefined quick-chat or emoji reactions.
 - **Advertising Data (Google AdMob):** The App displays banner, interstitial, and rewarded video ads served by Google AdMob. AdMob and its partners may collect device identifiers (such as the Android Advertising ID), IP address, coarse location, app interaction events, and diagnostic data to deliver and measure ads.
 
@@ -19,8 +19,8 @@ This Privacy Policy explains how **Classic Ludo** ("the App", "we", "our", or "u
 - To display ads and grant optional in-game virtual coin rewards when you choose to watch a rewarded ad.
 - To prevent abuse, maintain server stability, and fix technical issues.
 
-## 3. Virtual Currency Notice
-All coins and gems earned or spent in **Classic Ludo** are strictly virtual in-game items with zero real-world monetary value. The App does not offer real-money gambling, cash deposits, or real-money payouts.
+## 3. Virtual Rewards Notice
+All coins and gems earned or used in **Classic Ludo** are strictly virtual in-game achievement rewards for entertainment purposes only, with zero real-world monetary value or cash payouts.
 
 ## 4. Third-Party Services
 - **Google Play Services & Google Sign-In:** https://policies.google.com/privacy

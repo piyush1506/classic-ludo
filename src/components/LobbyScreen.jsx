@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  Bell, Gift, Trophy, Settings, Globe, Users, Disc, Dices,
+  Bell, Gift, Trophy, Settings, Globe, Users, Dices,
   Volume2, VolumeX, BookOpen, Flame, Play, CheckCircle2, UserCheck, User
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -41,7 +41,7 @@ export default function LobbyScreen() {
     sounds.playClick();
     const today = new Date().toDateString();
     if (localStorage.getItem('lk_daily_gift') === today) {
-      showToast('Daily Gift already claimed today! Spin Lucky Wheel for more!');
+      showToast('Daily Gift already claimed today! Open Daily Rewards for more bonus coins!');
     } else {
       localStorage.setItem('lk_daily_gift', today);
       updateWallet(100, 1);
@@ -117,7 +117,7 @@ export default function LobbyScreen() {
                 className="add-curr-btn"
                 title="Earn Free Coins"
                 {...fastTap(() => {
-                  setActiveModal('spin');
+                  setActiveModal('rewards');
                   sounds.playClick();
                 })}
               >
@@ -129,9 +129,9 @@ export default function LobbyScreen() {
               <span className="curr-val" id="user-gems">{(user.gems || 0).toLocaleString()}</span>
               <button
                 className="add-curr-btn"
-                title="Earn Gems"
+                title="Daily Rewards"
                 {...fastTap(() => {
-                  setActiveModal('spin');
+                  setActiveModal('rewards');
                   sounds.playClick();
                 })}
               >
@@ -260,25 +260,25 @@ export default function LobbyScreen() {
         <div className="mini-games-row">
           <button
             className="mini-card card-spin"
-            id="btn-mode-spin"
+            id="btn-mode-rewards"
             {...fastTap(() => {
-              setActiveModal('spin');
+              setActiveModal('rewards');
               sounds.playClick();
             })}
           >
-            <Disc size={19} color="#ffd54f" />
-            <span className="mini-label">Lucky Wheel</span>
+            <Gift size={19} color="#ffd54f" />
+            <span className="mini-label">Daily Rewards</span>
           </button>
           <button
             className="mini-card card-seven"
-            id="btn-mode-seven"
+            id="btn-mode-leaderboard"
             {...fastTap(() => {
-              setActiveModal('seven');
+              setActiveModal('leaderboard');
               sounds.playClick();
             })}
           >
-            <Dices size={19} color="#fff" />
-            <span className="mini-label">7 Up 7 Down</span>
+            <Trophy size={19} color="#ffd54f" />
+            <span className="mini-label">Leaderboard</span>
           </button>
         </div>
 

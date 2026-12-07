@@ -22,6 +22,8 @@ ludo-game.zip
 *.log
 .DS_Store
 Thumbs.db
+store-listing/*.png
+store-listing/tablet/*.png
 # Env & Secrets
 .env
 .env.*

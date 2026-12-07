@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { X, Trophy, Disc, Dices, Settings, BookOpen, Bell, Play, Globe, Zap, Shield } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, Trophy, Gift, Settings, BookOpen, Bell, Play, Globe, Zap, Shield } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { SERVER_URL, WHEEL_ITEMS } from '../utils/constants';
+import { SERVER_URL } from '../utils/constants';
 import { sounds } from '../utils/audio';
-import { showRewardedCoinsAd, showMatchEndInterstitial } from '../utils/admob';
+import { showRewardedCoinsAd } from '../utils/admob';
 import { AVATAR_LIST, AvatarPortrait, CoinSvg, resolveAvatarId } from '../utils/avatars';
 
 const LOCAL_COLOR_DOTS = ['#e53935', '#2e7d32', '#fbc02d', '#1565c0'];
@@ -76,7 +76,7 @@ function PassPlayModal() {
           </div>
 
           <div className="modal-section" style={{ marginTop: 12 }}>
-            <label>MATCH POT FEE</label>
+            <label>VICTORY BONUS COINS</label>
             <div className="bet-row royal-bet-row">
               {[100, 250, 500].map(amt => (
                 <button
@@ -110,282 +110,81 @@ function PassPlayModal() {
   );
 }
 
-const DAILY_SPIN_LIMIT = 3;
-
-function getTodaySpinCount() {
-  const today = new Date().toDateString();
-  if (localStorage.getItem('lk_spin_date') !== today) {
-    localStorage.setItem('lk_spin_date', today);
-    localStorage.setItem('lk_spin_count', '0');
-    return 0;
-  }
-  return parseInt(localStorage.getItem('lk_spin_count') || '0', 10);
-}
-
-function LuckyWheelModal() {
+function DailyRewardsModal() {
   const { activeModal, setActiveModal, updateWallet, showToast } = useApp();
-  const canvasRef = useRef(null);
-  const angleRef = useRef(0);
-  const [spinning, setSpinning] = useState(false);
   const [adLoading, setAdLoading] = useState(false);
-  const [spinsUsed, setSpinsUsed] = useState(() => getTodaySpinCount());
 
-  const drawWheel = useCallback((angle) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const cx = 140, cy = 140, r = 130;
-    const step = (Math.PI * 2) / WHEEL_ITEMS.length;
+  if (activeModal !== 'rewards' && activeModal !== 'spin') return null;
 
-    ctx.clearRect(0, 0, 280, 280);
-    WHEEL_ITEMS.forEach((item, i) => {
-      const a = angle + i * step;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.arc(cx, cy, r, a, a + step);
-      ctx.fillStyle = item.color;
-      ctx.fill();
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
+  const today = new Date().toDateString();
+  const claimedToday = localStorage.getItem('lk_daily_gift') === today;
 
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(a + step / 2);
-      ctx.textAlign = 'right';
-      ctx.fillStyle = '#fff';
-      ctx.font = 'bold 12px Trebuchet MS';
-      ctx.fillText(item.label, r - 14, 4);
-      ctx.restore();
-    });
-
-    ctx.beginPath();
-    ctx.arc(cx, cy, 22, 0, Math.PI * 2);
-    ctx.fillStyle = '#ffd700';
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = '#fff';
-    ctx.stroke();
-  }, []);
-
-  useEffect(() => {
-    if (activeModal === 'spin') {
-      setSpinsUsed(getTodaySpinCount());
-      drawWheel(angleRef.current);
-    }
-  }, [activeModal, drawWheel]);
-
-  if (activeModal !== 'spin') return null;
-
-  const spinsLeft = Math.max(0, DAILY_SPIN_LIMIT - spinsUsed);
-
-  const handleSpin = () => {
-    if (spinning || adLoading) return;
-    const used = getTodaySpinCount();
-    if (used >= DAILY_SPIN_LIMIT) {
-      showToast(`Daily limit reached (${DAILY_SPIN_LIMIT}/${DAILY_SPIN_LIMIT} spins). Watch an ad for +200 Coins!`);
-      return;
-    }
-
-    const nextUsed = used + 1;
-    localStorage.setItem('lk_spin_date', new Date().toDateString());
-    localStorage.setItem('lk_spin_count', String(nextUsed));
-    setSpinsUsed(nextUsed);
-
-    setSpinning(true);
+  const handleClaimDaily = () => {
     sounds.playClick();
-
-    const extraSpins = 5 + Math.random() * 4;
-    const targetRad = extraSpins * Math.PI * 2;
-    const startAngle = angleRef.current;
-    const duration = 3500;
-    const startTime = performance.now();
-
-    const animate = (now) => {
-      const elapsed = now - startTime;
-      const progress = Math.min(elapsed / duration, 1);
-      const ease = 1 - Math.pow(1 - progress, 3);
-      angleRef.current = startAngle + targetRad * ease;
-      drawWheel(angleRef.current);
-
-      if (progress < 1) {
-        requestAnimationFrame(animate);
-      } else {
-        setSpinning(false);
-        const step = (Math.PI * 2) / WHEEL_ITEMS.length;
-        const normalized = (Math.PI * 1.5 - (angleRef.current % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-        const prizeIdx = Math.floor(normalized / step) % WHEEL_ITEMS.length;
-        const prize = WHEEL_ITEMS[prizeIdx];
-
-        sounds.playWin();
-        updateWallet(prize.coins, prize.gems);
-        showToast(`Lucky Spin Won: ${prize.label}!`);
-        setTimeout(() => showMatchEndInterstitial({ force: true }), 450);
-      }
-    };
-    requestAnimationFrame(animate);
-  };
-
-  return (
-    <div id="modal-spin" className="modal-overlay active">
-      <div className="modal-card spin-card">
-        <h2 className="modal-title" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-          <Disc size={22} color="#ffd700" /> LUCKY WHEEL
-        </h2>
-        <p className="modal-subtitle">
-          Daily Spins Left: <strong style={{ color: spinsLeft > 0 ? '#00e676' : '#ff8a80' }}>{spinsLeft} / {DAILY_SPIN_LIMIT}</strong>
-        </p>
-
-        <div className="wheel-outer">
-          <div className="wheel-pointer">▼</div>
-          <canvas ref={canvasRef} id="wheel-canvas" width="280" height="280" />
-        </div>
-
-        <button className="btn-gold" disabled={spinning || adLoading || spinsLeft <= 0} onClick={handleSpin}>
-          {spinning ? 'SPINNING...' : (spinsLeft > 0 ? `SPIN NOW (${spinsLeft} LEFT)` : 'DAILY LIMIT REACHED')}
-        </button>
-        <button
-          className="btn-gold"
-          disabled={spinning || adLoading}
-          style={{ marginTop: 8, background: 'linear-gradient(180deg, #43a047 0%, #1b5e20 100%)', color: '#fff', border: '1px solid #81c784' }}
-          onClick={async () => {
-            if (spinning || adLoading) return;
-            sounds.playClick();
-            setAdLoading(true);
-            const res = await showRewardedCoinsAd();
-            setAdLoading(false);
-            if (res.rewarded) {
-              sounds.playWin();
-              updateWallet(res.coins, res.gems || 0);
-              showToast(`Ad Reward: +${res.coins} Coins!`);
-            } else {
-              showToast(res.message || 'Ad not available right now.');
-            }
-          }}
-        >
-          {adLoading ? 'LOADING AD...' : 'WATCH AD (+200 COINS)'}
-        </button>
-        <button className="btn-cancel" onClick={() => { if (!spinning && !adLoading) { sounds.playClick(); setActiveModal(null); } }}>
-          Close
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function SevenUpModal() {
-  const { activeModal, setActiveModal, user, updateWallet, showToast } = useApp();
-  const [target, setTarget] = useState('seven');
-  const [betAmt, setBetAmt] = useState(100);
-  const [rolling, setRolling] = useState(false);
-  const [d1, setD1] = useState(3);
-  const [d2, setD2] = useState(4);
-  const [resultMsg, setResultMsg] = useState({ text: 'Total: 7', color: '#ffca28' });
-
-  if (activeModal !== 'seven') return null;
-
-  const handleRoll = () => {
-    if (rolling) return;
-    if ((user.coins || 0) < betAmt) {
-      showToast('Not enough coins for that bet!');
+    if (claimedToday) {
+      showToast('Daily Bonus already claimed today! Watch an Ad for +200 Bonus Coins.');
       return;
     }
-
-    setRolling(true);
-    updateWallet(-betAmt, 0);
-    sounds.playDiceRoll();
-
-    let count = 0;
-    const iv = setInterval(() => {
-      count += 1;
-      const v1 = 1 + Math.floor(Math.random() * 6);
-      const v2 = 1 + Math.floor(Math.random() * 6);
-      setD1(v1);
-      setD2(v2);
-      setResultMsg({ text: `Sum: ${v1 + v2}`, color: '#ffca28' });
-
-      if (count > 12) {
-        clearInterval(iv);
-        const f1 = 1 + Math.floor(Math.random() * 6);
-        const f2 = 1 + Math.floor(Math.random() * 6);
-        const sum = f1 + f2;
-        setD1(f1);
-        setD2(f2);
-
-        let won = false;
-        let winAmt = 0;
-        if (target === 'down' && sum < 7) {
-          won = true;
-          winAmt = betAmt * 2;
-        } else if (target === 'seven' && sum === 7) {
-          won = true;
-          winAmt = betAmt * 3;
-        } else if (target === 'up' && sum > 7) {
-          won = true;
-          winAmt = betAmt * 2;
-        }
-
-        if (won) {
-          sounds.playWin();
-          updateWallet(winAmt, 0);
-          setResultMsg({ text: `Won +${winAmt.toLocaleString()} Coins! (Total ${sum})`, color: '#4caf50' });
-        } else {
-          setResultMsg({ text: `Try Again! Sum was ${sum}`, color: '#ff5252' });
-        }
-        setRolling(false);
-      }
-    }, 75);
+    localStorage.setItem('lk_daily_gift', today);
+    updateWallet(100, 1);
+    sounds.playWin();
+    showToast('Daily Bonus Claimed: +100 Coins & +1 Gem!');
   };
 
   return (
-    <div id="modal-seven" className="modal-overlay active">
-      <div className="modal-card seven-card">
-        <h2 className="modal-title" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-          <Dices size={22} color="#ffd700" /> 7 UP 7 DOWN
-        </h2>
-        <p className="modal-subtitle">Predict the Dice Sum to Win Big!</p>
-
-        <div className="seven-dice-stage">
-          <div className="seven-die">{d1}</div>
-          <div className="seven-die">{d2}</div>
-        </div>
-        <div className="seven-result" style={{ color: resultMsg.color }}>{resultMsg.text}</div>
-
-        <div className="seven-bet-grid">
-          <button className={`seven-box ${target === 'down' ? 'selected' : ''}`} onClick={() => { sounds.playClick(); setTarget('down'); }}>
-            <span className="box-head">2 - 6</span>
-            <span className="box-sub">7 DOWN</span>
-            <span className="box-rate">2x Coins</span>
-          </button>
-          <button className={`seven-box lucky7 ${target === 'seven' ? 'selected' : ''}`} onClick={() => { sounds.playClick(); setTarget('seven'); }}>
-            <span className="box-head">7</span>
-            <span className="box-sub">LUCKY 7</span>
-            <span className="box-rate">3x Coins</span>
-          </button>
-          <button className={`seven-box ${target === 'up' ? 'selected' : ''}`} onClick={() => { sounds.playClick(); setTarget('up'); }}>
-            <span className="box-head">8 - 12</span>
-            <span className="box-sub">7 UP</span>
-            <span className="box-rate">2x Coins</span>
-          </button>
-        </div>
-
-        <div className="seven-bet-select">
-          <label>Bet:</label>
-          {[100, 500, 1000].map(amt => (
-            <button
-              key={amt}
-              className={`chip-btn ${betAmt === amt ? 'active' : ''}`}
-              onClick={() => { sounds.playClick(); setBetAmt(amt); }}
-            >
-              {amt}
-            </button>
-          ))}
-        </div>
-
-        <button className="btn-gold" disabled={rolling} onClick={handleRoll}>
-          {rolling ? 'ROLLING...' : 'ROLL DICE'}
+    <div id="modal-rewards" className="modal-overlay active">
+      <div className="modal-card royal-modal-card">
+        <button className="modal-close-x" onClick={() => { if (!adLoading) { sounds.playClick(); setActiveModal(null); } }}>
+          <X size={15} />
         </button>
-        <button className="btn-cancel" onClick={() => { if (!rolling) { sounds.playClick(); setActiveModal(null); } }}>
+        <h2 className="modal-title" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+          <Gift size={22} color="#ffd700" /> DAILY REWARDS
+        </h2>
+        <p className="modal-subtitle">Collect Free Virtual Coins &amp; Gems Every Day!</p>
+
+        <div className="royal-inner-box" style={{ textAlign: 'center', padding: '14px 12px' }}>
+          <p style={{ fontSize: 13, color: '#cfe0ff', marginBottom: 10 }}>
+            Daily Login Gift: <strong style={{ color: '#ffd700' }}>+100 Coins &amp; +1 Gem</strong>
+          </p>
+          <button
+            className="btn-gold"
+            disabled={claimedToday || adLoading}
+            onClick={handleClaimDaily}
+            style={{ width: '100%', opacity: claimedToday ? 0.65 : 1 }}
+          >
+            {claimedToday ? 'CLAIMED FOR TODAY ✓' : 'CLAIM DAILY BONUS'}
+          </button>
+
+          <button
+            className="btn-gold"
+            disabled={adLoading}
+            style={{
+              width: '100%',
+              marginTop: 10,
+              background: 'linear-gradient(180deg, #43a047 0%, #1b5e20 100%)',
+              color: '#fff',
+              border: '1px solid #81c784'
+            }}
+            onClick={async () => {
+              if (adLoading) return;
+              sounds.playClick();
+              setAdLoading(true);
+              const res = await showRewardedCoinsAd();
+              setAdLoading(false);
+              if (res.rewarded) {
+                sounds.playWin();
+                updateWallet(res.coins, res.gems || 0);
+                showToast(`Reward Earned: +${res.coins} Coins!`);
+              } else {
+                showToast(res.message || 'Video reward not available right now.');
+              }
+            }}
+          >
+            {adLoading ? 'LOADING VIDEO...' : 'WATCH VIDEO (+200 COINS)'}
+          </button>
+        </div>
+
+        <button className="btn-close-pill" onClick={() => { if (!adLoading) { sounds.playClick(); setActiveModal(null); } }}>
           Close
         </button>
       </div>
@@ -605,8 +404,7 @@ export default function MiniGamesAndModals() {
   return (
     <>
       <PassPlayModal />
-      <LuckyWheelModal />
-      <SevenUpModal />
+      <DailyRewardsModal />
       <LeaderboardModal />
       <SettingsModal />
       <RulesModal />

@@ -835,7 +835,7 @@ export default function GameArena() {
           <ArrowLeft size={14} /> Exit
         </button>
         <div className="pot-badge">
-          <span className="pot-label">PRIZE POT</span>
+          <span className="pot-label">WIN REWARD</span>
           <span className="pot-amount" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
             <CoinSvg size={14} /> {(matchConfig?.pot || 2000).toLocaleString()}
           </span>
@@ -1003,7 +1003,7 @@ export default function GameArena() {
             <div className="win-coins" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}>
               {isOnline && winnerInfo.winnerColor !== myOnlineColor
                 ? 'Better luck next time!'
-                : <><CoinSvg size={17} /> +{((winnerInfo.prizePot || 2000)).toLocaleString()} Coins Won!</>}
+                : <><CoinSvg size={17} /> +{((winnerInfo.prizePot || 2000)).toLocaleString()} Bonus Coins!</>}
             </div>
             {!isOnline && (
               <button

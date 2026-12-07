@@ -149,7 +149,7 @@ export default function OnlineModal() {
 
               <div className="modal-section" style={{ marginTop: '12px' }}>
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                  <CoinSvg size={13} /> Entry Fee:
+                  <CoinSvg size={13} /> Match Reward:
                 </label>
                 <div className="bet-row royal-bet-row">
                   {[100, 250, 500].map((amt) => (
@@ -209,7 +209,7 @@ export default function OnlineModal() {
 
                   <div className="modal-section" style={{ marginTop: '12px' }}>
                     <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                      <CoinSvg size={13} /> Entry Fee:
+                      <CoinSvg size={13} /> Match Reward:
                     </label>
                     <div className="bet-row royal-bet-row">
                       {[100, 250, 500].map((amt) => (
